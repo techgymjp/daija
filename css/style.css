@@ -53,7 +53,7 @@ button{border:0;background:none;cursor:pointer;touch-action:manipulation;min-hei
 .said{min-height:2.9em;display:flex;flex-direction:column;justify-content:center;margin:6px 0 10px;font-size:.92rem;line-height:1.4;color:#cfc3ac}
 .said b{color:#fff6dc;font-size:1.05rem}
 .panel .main{width:100%;margin-top:2px}
-#cap{position:absolute;inset-inline:20px;top:max(30px,env(safe-area-inset-top));margin:auto;max-width:30em;text-align:center;line-height:1.7;font-size:.98rem;text-wrap:balance;word-break:auto-phrase;background:#090a18d9;border-radius:8px;padding:10px 14px;opacity:0;transition:opacity .5s}
+#cap{position:absolute;inset-inline:20px;top:calc(max(18px,env(safe-area-inset-top)) + 48px);margin:auto;max-width:30em;text-align:center;line-height:1.7;font-size:.98rem;text-wrap:balance;word-break:auto-phrase;background:#090a18d9;border-radius:8px;padding:10px 14px;opacity:0;transition:opacity .5s}
 #cap.on{opacity:1}
 #hint.press{animation:press 1.9s ease-in-out infinite;bottom:8%}
 @keyframes press{0%,100%{transform:none}25%,60%{transform:scale(.78);filter:drop-shadow(0 0 12px #f2b93a)}}
@@ -191,3 +191,4 @@ dialog{margin-bottom:max(14px,calc(var(--banner-h) + 8px));max-height:calc(100dv
 #play.duel #lamps{display:none}
 #goal{color:var(--gold);font-weight:700;font-size:1.05rem;text-align:center}#goal.miss{color:#cfc3ac;font-weight:600}
 @media (max-height:480px){#result #goal{grid-column:2}#picture{grid-row:1/5}#learn{bottom:20px}#coach{font-size:1rem}}
+@media (max-height:480px){#cap{top:22px;inset-inline:122px;padding:6px 12px;font-size:.84rem;line-height:1.5}}

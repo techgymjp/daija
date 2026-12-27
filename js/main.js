@@ -145,7 +145,7 @@ function showDone() { [...$('done').children].forEach((x, i) => x.classList.togg
 function teach(gold) {
   const n = !held ? 0 : gold ? 2 : 1; [...$('learn').querySelectorAll('li')].forEach((x, i) => x.classList.toggle('on', i === n));
   const e = $('say');
-  if (gold && held) { goldAt = performance.now(); if (!e.classList.contains('go')) { e.textContent = S().letgo; e.className = 'go'; if (navigator.vibrate) navigator.vibrate(20); } e.style.transform = `translate(${head2.x}px,${head2.y - 112}px)`; }
+  if (gold && held) { goldAt = performance.now(); if (!e.classList.contains('go')) { e.textContent = S().letgo; e.className = 'go'; if (navigator.vibrate) navigator.vibrate(20); } place(e, 112); }
   else if (e.classList.contains('go')) e.className = '';
 }
 // 練習でうまく離せたら、火の向かう側の提灯を1つともす
@@ -158,14 +158,20 @@ function lampLit(l, slope, hits = 1) {
   sound.lamp(hits, l.x * .1);
   stage.fire.burst(now, { x: l.x, y: l.y + slope * (l.z - scroll), z: l.z - scroll });
 }
-let goal = 0, taught = +store.get('taught') || 0, head2 = null, coached = '';
+let lungeWas = 0, lungeTop = 0, goal = 0, taught = +store.get('taught') || 0, head2 = null, coached = '';
 const goalNow = () => GOALS[Math.min(GOALS.length - 1, Math.max(0, Math.floor(+store.get('goal') || 0)))];
 function showLamps() {
   $('lamps').querySelector('b').textContent = litN; $('lamps').querySelector('span').textContent = ` / ${goal}`;
   $('lamps').classList.toggle('done', litN >= goal);
 }
 function coach(t) { if (t === coached) return; coached = t; if (t) $('coach').textContent = t; $('coach').classList.toggle('on', !!t); }
-function say(t, kind) { const e = $('say'); e.className = ''; e.textContent = t; if (head2) e.style.transform = `translate(${head2.x}px,${head2.y - 92}px)`; void e.offsetWidth; e.className = `on ${kind}`; }
+// 言葉は頭の上に出す。上の表示に重なるほど低い画面では、頭の横（画面の中央寄り）に出す
+function place(e, up) {
+  if (!head2) return; let { x, y } = head2; const size = parseFloat(getComputedStyle(e).fontSize);
+  if (y - up - size > 100) y -= up; else { const g = document.createRange(); g.selectNodeContents(e); x += (x > innerWidth / 2 ? -1 : 1) * (84 + g.getBoundingClientRect().width / 2); y += size * .4; }
+  e.style.transform = `translate(${x}px,${y}px)`;
+}
+function say(t, kind) { const e = $('say'); e.className = ''; e.textContent = t; void e.offsetWidth; e.className = `on ${kind}`; place(e, 92); }
 // 首が外へ向かう勢いを、頭のまわりの輪で見せる。金色のうちに離すと🔥が増える
 function cue() {
   const on = act === 'run' && runTime >= 0 || act === 'duel' && duel.can(0), need = HEAT.good[RUN.kind], r = $('ring');
@@ -173,7 +179,9 @@ function cue() {
   head2.x = Math.min(innerWidth - 70, Math.max(70, (head2.x + 1) / 2 * innerWidth)); head2.y = Math.max(130, (1 - head2.y) / 2 * innerHeight - 10);
   r.classList.toggle('on', on && held);
   if (on && held) {
-    const gold = neck.lunge >= need * (r.classList.contains('gold') ? .8 : HEAT.cue);
+    // つく基準より、保つ基準を低くしてちらつきを防ぐ。勢いが落ち始めたら消し、次に乗るまでつけない
+    const L = neck.lunge, was = r.classList.contains('gold'), up = L > lungeWas; lungeTop = was ? Math.max(lungeTop, L) : L; lungeWas = L;
+    const gold = L >= need * HEAT.cue * (was ? .8 : 1) && (was ? L >= need || L >= lungeTop * .9 : up);
     r.style.transform = `translate(${head2.x}px,${head2.y}px)`; r.classList.toggle('gold', gold);
     r.lastElementChild.style.strokeDasharray = `${gold ? 100 : Math.min(100, 100 * neck.lunge / (need * HEAT.cue))} 100`;
   }

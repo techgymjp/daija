@@ -244,10 +244,10 @@ export class Serpent {
   }
 
   // 首の動きから、骨組みぜんぶの形を計算する。用意した動きの再生はしない
-  pose(angle, head, headVel, accel, held, dt, fire) {
+  pose(angle, head, headVel, accel, held, dt, fire, charge = 0) {
     const ease = (r) => 1 - Math.exp(-dt * r);
     this.rear += ((fire > 0.02 ? 1 : held ? .3 : .12) - this.rear) * ease(fire > .02 ? 22 : 5);
-    this.open += ((fire > 0.02 ? .74 : held ? .4 : .26) - this.open) * ease(fire > .02 ? 26 : 6);
+    this.open += ((fire > 0.02 ? .74 : held ? .3 + charge * .3 : .26) - this.open) * ease(fire > .02 ? 26 : 6);
     this.tail += (-head * .5 - this.tail) * ease(3.2);
     this.roll += (-accel * .0024 - this.roll) * ease(10);
     this.cart.rotation.z = this.roll;

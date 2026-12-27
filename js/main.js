@@ -1,6 +1,7 @@
 import { TUNE as T, GAME_URL, isTouch } from './config.js';
 import { LANGS, detectLang } from './i18n.js';
 import { Neck, beatSeconds } from './physics.js';
+import { travelled, litBy, sections } from './street.js';
 import { Sound } from './audio.js';
 import { makePicture } from './picture.js';
 
@@ -46,19 +47,22 @@ const neck = new Neck();
 let stage, now = 0, runTime = 0, pointer = null, target = 0, keys = 0, held = false, lastBlast = -9;
 let ending = 0, flame = 0, creakAt = 0, prevVel = 0, cancelPicture = null, blob = null;
 const dir = {};
+let scroll = 0, prevPush = 0, cueAt = 0;
+const hideLamps = () => { stage.rowG.visible = stage.lampM.visible = stage.capM.visible = false; };
+const litCount = () => stage.street.lamps.filter((l) => l.lit).length;
 
 function startRun() {
   sound.unlock();
   cancelPicture?.(); cancelPicture = null; blob = null;
   now = 0; runTime = -1.1; ending = 0; lastBlast = -9; pointer = null; held = false; keys = 0;
-  neck.reset(); stage.fire.reset(); stage.viewTarget = 1;
+  neck.reset(); stage.fire.reset(); stage.resetStreet(); scroll = 0; stage.rowG.visible = stage.lampM.visible = stage.capM.visible = true; stage.viewTarget = 1;
   $('hint').classList.remove('off');
-  sound.stopDrum(); sound.startDrum(.5);
+  sound.stopDrum(); sound.startDrum(.5); sound.startMusic(.42, .5);
   show('play');
 }
 function toTitle() {
   cancelPicture?.(); cancelPicture = null;
-  stage.fire.reset(); neck.reset(); stage.viewTarget = 0; now = 0; pointer = null; held = false;
+  stage.fire.reset(); stage.resetStreet(); hideLamps(); scroll = 0; neck.reset(); stage.viewTarget = 0; now = 0; pointer = null; held = false;
   show('title');
 }
 function setTarget(x) {
@@ -97,12 +101,13 @@ addEventListener('keyup', (e) => {
 });
 
 function finish() {
-  sound.stopDrum(); sound.play('big', 1); sound.play('bell', .25, .8);
+  sound.play('bell', .25, .8); sound.musicVolume(.2);
   show('result');
   const s = S(), font = getComputedStyle($('titleText')).fontFamily;
   blob = null; $('save').disabled = true;
+  $('count').textContent = `${litCount()} / ${stage.street.lamps.length}`;
   const cv = $('picture');
-  cancelPicture = makePicture(cv, stage.fire.blasts, { title: s.title, rtl: s.rtl, font }, gentle, () => {
+  cancelPicture = makePicture(cv, stage.fire.blasts, stage.street.lamps, scroll, { title: s.title, rtl: s.rtl, font }, gentle, () => {
     cv.toBlob((b) => { blob = b; $('save').disabled = !b; }, 'image/png');
   });
 }
@@ -136,8 +141,18 @@ function frame(ms) {
     if (!ending) {
       runTime += dt;
       $('timeBar').style.transform = `scaleX(${Math.max(0, 1 - Math.max(0, runTime) / T.playSeconds)})`;
-      if (runTime >= T.playSeconds) { if (held) release(); ending = now + (stage.fire.burning ? 2.3 : 1.1); }
+      const sc = sections(); sound.part = runTime < sc.mid ? 0 : runTime < sc.plaza ? 1 : 2;
+      scroll = travelled(runTime);
+      if (runTime >= T.playSeconds) { if (held) release(); ending = now + 2.6; sound.stopDrum(); sound.play('big', 1); sound.play('cheer', .8); }
     } else if (now > ending) { finish(); return; }
+    litBy(stage.street.lamps, stage.fire.blasts, now, scroll, stage.camera.position, (l, b) => {
+      sound.lamp(b.hits, l.x * .1);
+      stage.fire.burst(now, { x: l.x, y: l.y, z: l.z - scroll });
+    });
+    // 勢いがいちばん乗った瞬間に、拍子木が鳴る。見なくても離す時が分かる
+    const push = Math.max(0, neck.headVel * Math.sin(neck.head));
+    if (held && push < prevPush && prevPush > 1.3 && now > cueAt) { cueAt = now + .4; sound.play('ka', Math.min(.75, prevPush * .22), .72); }
+    prevPush = push;
     // 大きく振って折り返すとき、木がきしむ
     if (Math.sign(neck.vel) !== Math.sign(prevVel) && Math.abs(neck.angle) > .6 && now > creakAt) {
       creakAt = now + .5; sound.play('creak', Math.min(.5, (Math.abs(neck.angle) - .5) * .5), .85 + Math.random() * .25);
@@ -146,13 +161,14 @@ function frame(ms) {
   }
 
   const sp = stage.serpent, k = gentle ? .4 : 1;
-  sp.pose(neck.angle, neck.head, neck.headVel, neck.accel, held, dt, flame);
+  sp.pose(neck.angle, neck.head, neck.headVel, neck.accel, held, dt, flame, Math.min(1, neck.lunge / 3));
+  stage.fire.scroll = scroll; stage.moveStreet(scroll, now, ending ? 1 : 0);
   sp.glow(flame, gentle);
-  stage.glow.value = flame * (gentle ? .25 : 1);
+  stage.glow.value = flame * (gentle ? .25 : 1) + .3 * litCount() / stage.street.lamps.length;
   stage.fireLight.intensity = flame * 170 * k;
   stage.fireLight.position.copy(sp.mouth); stage.fireLight.position.y += 1.6; stage.fireLight.position.z += 1;
   const u = stage.fire.u;
-  u.uTime.value = now; u.uGain.value = gentle ? .5 : 1; u.uLit.value = flame * k;
+  u.uTime.value = now; u.uScroll.value = scroll; u.uGain.value = gentle ? .5 : 1; u.uLit.value = flame * k;
   stage.place(dt, sp.mouth.x, flame);
   stage.render();
 }
@@ -160,7 +176,7 @@ function frame(ms) {
 // ── シェア ──
 const toast = (m) => { const t = $('toast'); t.textContent = m; t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 1800); };
 $('share').onclick = async () => {
-  const text = `${S().shareText}\n${S().title} #techgym\n${GAME_URL}`;
+  const text = `${S().shareText}\n🏮 ${$('count').textContent}\n${S().title} #techgym\n${GAME_URL}`;
   const file = blob && new File([blob], 'daija.png', { type: 'image/png' });
   if (navigator.share && isTouch) {
     // 画像と一緒だと URL を落とすアプリがあるので、URL は文の中に入れる
@@ -189,7 +205,11 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { sound.suspend(); if (screen === 'play') { pointer = null; held = false; keys = 0; } }
   else if (screen !== 'load') sound.unlock();
 });
-addEventListener('pointerup', () => { if (screen !== 'load') sound.unlock(); });
+addEventListener('pointerup', () => {
+  if (screen === 'load') return;
+  sound.unlock();
+  if (screen === 'title' && !sound.song) sound.startMusic(.26);   // 題名では、最初に触れたときから静かに流す
+});
 
 // ── 読み込み。音と3Dがすべて整ってから題名を出す ──
 async function boot() {
@@ -203,11 +223,11 @@ async function boot() {
   await document.fonts?.ready;
   addEventListener('resize', () => stage.resize());
   stage.renderer.compile(stage.scene, stage.camera);
-  stage.place(.016, 0, 0); stage.render(); bar(1);
+  stage.place(.016, 0, 0); stage.render(); hideLamps(); bar(1);
   const rest = 1800 - (performance.now() - t0);            // 注意書きを読める時間を取る
   if (rest > 0) await new Promise((r) => setTimeout(r, rest));
   show('title'); $('load').classList.add('out'); setTimeout(() => { $('load').hidden = true; }, 520);
-  if (new URLSearchParams(location.search).has('debug')) window.__daija = { neck, stage, state: () => ({ screen, now, runTime, blasts: stage.fire.blasts.length, dpr: stage.dpr }) };
+  if (new URLSearchParams(location.search).has('debug')) window.__daija = { neck, stage, state: () => ({ screen, scroll, lit: litCount(), of: stage.street.lamps.length, now, runTime, blasts: stage.fire.blasts.length, dpr: stage.dpr }) };
   last = performance.now(); requestAnimationFrame(frame);
 }
 boot();

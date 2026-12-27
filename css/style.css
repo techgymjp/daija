@@ -48,7 +48,8 @@ button{border:0;background:none;cursor:pointer;touch-action:manipulation;min-hei
 #result{background:var(--night);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;animation:in .5s}
 @keyframes in{from{opacity:0}}
 #result h2{font-size:1.1rem;font-weight:600;text-align:center}
-#picture{display:block;min-height:0;flex:0 1 auto;max-width:100%;max-height:calc(100dvh - 250px);aspect-ratio:4/5;box-shadow:0 0 0 1px #f6e8c822,0 14px 50px #000}
+#result h2{display:flex;align-items:center;justify-content:center;gap:6px 18px;flex-wrap:wrap}#lampScore{display:inline-flex;align-items:center;gap:8px;font-size:1.5rem;font-variant-numeric:tabular-nums}
+#picture{display:block;min-height:0;flex:0 1 auto;max-width:100%;max-height:calc(100dvh - 250px);aspect-ratio:54/59;box-shadow:0 0 0 1px #f6e8c822,0 14px 50px #000}
 #result nav{display:flex;gap:12px;width:min(440px,100%)}
 #result nav button{flex:1;padding-inline:10px;min-height:56px;font-size:1.05rem}
 #result nav.small{gap:0}#result nav.small button{min-height:44px;font-size:.95rem}

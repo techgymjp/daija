@@ -5,8 +5,16 @@ export const GAME_URL = 'https://techgymjp.github.io/daija/';
 
 export const TUNE = {
   // ── 時間と太鼓 ──
-  playSeconds: 30,      // 1回の長さ（秒）
+  playSeconds: 75,      // 1回の長さ（秒）
+  partLow: 0.4,         // そのうち、低く近い提灯の割合
+  partHigh: 0.4,        // 高い提灯、遠い提灯の割合。残りは広場
   drumBpm: 76,          // 太鼓の速さ。1打ごとに左右の折り返しが来る
+
+  // ── 通りと提灯 ──
+  cartSpeed: 1.6,       // 山車の進む速さ
+  lampReach: 0.42,      // 提灯に火が届いたとみなす広さ
+  lampAhead: 3.6,       // 山車のどれだけ手前から、火が届くか
+  lampBehind: 2.6,      // 通り過ぎたあと、どこまで届くか
 
   // ── 首の重さと遅れ ──
   neckTempo: 1.0,       // 首が自然に揺れる速さ。1で太鼓とぴったり。小さいほど重く、ゆっくり
@@ -32,7 +40,7 @@ export const TUNE = {
   fireGravity: 3.2,     // 火が垂れる強さ
   upCenter: 1.32,       // 正面を向いたときの火の仰角（ラジアン）
   upSide: 1.08,         // 横を向いたときの火の仰角。人のいる高さへは決して向けない
-  breathSeconds: 0.9,   // 続けて吹いたとき、息が戻るまでの時間（秒）
+  breathSeconds: 1.5,   // 続けて吹いたとき、息が戻るまでの時間（秒）
 };
 
 if (typeof location !== 'undefined') {
@@ -46,7 +54,7 @@ export const isTouch = typeof matchMedia !== 'undefined' &&
 
 // 端末ごとの重さ。スマホは描く量を減らす
 export const QUALITY = isTouch
-  ? { dpr: 1.5, minDpr: 0.9, aa: false, sparks: 460, flames: 210, smoke: 14, filaments: 480,
-      perBlast: 16, sparkRate: 230, flameRate: 110, stars: 140 }
-  : { dpr: 2, minDpr: 1, aa: true, sparks: 1600, flames: 520, smoke: 36, filaments: 900,
+  ? { dpr: 1.5, minDpr: 0.9, aa: false, sparks: 460, flames: 210, smoke: 14, filaments: 560, seg: 18,
+      perBlast: 15, sparkRate: 230, flameRate: 110, stars: 140 }
+  : { dpr: 2, minDpr: 1, aa: true, sparks: 1600, flames: 520, smoke: 36, filaments: 1100, seg: 26,
       perBlast: 28, sparkRate: 520, flameRate: 170, stars: 420 };

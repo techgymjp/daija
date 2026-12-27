@@ -2,29 +2,34 @@ import { TUNE as T } from './config.js';
 import { flight } from './physics.js';
 
 // 火の跡だけを重ねた1枚の絵。長時間露光の写真のように、光の線を足していく。
-export const PW = 1080, PH = 1350;
+export const PW = 1080, PH = 1180;
 
-function strokes(blasts) {
+// 通りの奥ほど小さく、中央へ寄せる。進んできた道のりが、光のトンネルになる
+const VX = 0, VY = 7.2;
+const depth = (d) => 1 / (1 + Math.max(0, d) * .022);
+
+function strokes(blasts, end) {
   const out = [], a = {};
   const per = Math.max(8, Math.min(30, Math.round(620 / Math.max(1, blasts.length))));
   for (const b of blasts) {
     if (!b.samples.length) continue;
+    const f = depth(end - b.scroll);
     for (let i = 0; i < per; i++) {
       const [x, y, vx, vy] = b.samples[Math.min(b.samples.length - 1, Math.floor(i / per * b.samples.length))];
       const r = (Math.random() + Math.random() - 1) * T.fireSpread * 1.7, g = .78 + Math.random() * .3;
       const c = Math.cos(r) * g, s = Math.sin(r) * g, v = { x: vx * c - vy * s, y: vx * s + vy * c, z: 0 };
       const life = 2.3 * (.6 + Math.min(.4, Math.hypot(vx, vy) / 45)) * (.85 + Math.random() * .3);
       const pts = [];
-      for (let k = 0; k <= 30; k++) { flight({ x, y, z: 0 }, v, life * k / 30, a); pts.push([a.x, a.y]); }
-      out.push(pts);
+      for (let k = 0; k <= 30; k++) { flight({ x, y, z: 0 }, v, life * k / 30, a); pts.push([VX + (a.x - VX) * f, VY + (a.y - VY) * f]); }
+      pts.f = f; out.push(pts);
     }
   }
   return out;
 }
 
-export function makePicture(canvas, blasts, caption, instant, onDone) {
+export function makePicture(canvas, blasts, lamps, end, caption, instant, onDone) {
   canvas.width = PW; canvas.height = PH;
-  const g = canvas.getContext('2d'), S = strokes(blasts);
+  const g = canvas.getContext('2d'), S = strokes(blasts, end);
   const sky = g.createLinearGradient(0, 0, 0, PH);
   sky.addColorStop(0, '#04050d'); sky.addColorStop(.7, '#0a0a1c'); sky.addColorStop(1, '#1a0d12');
   g.fillStyle = sky; g.fillRect(0, 0, PW, PH);
@@ -54,9 +59,9 @@ export function makePicture(canvas, blasts, caption, instant, onDone) {
     gr.addColorStop(0, 'rgba(255,205,120,0)'); gr.addColorStop(.12, 'rgba(255,214,140,.55)'); gr.addColorStop(.45, 'rgba(255,150,50,.6)');
     gr.addColorStop(.78 - tint, 'rgba(226,60,24,.55)'); gr.addColorStop(1, 'rgba(120,16,30,0)');
     g.strokeStyle = gr;
-    g.globalAlpha = .07; g.lineWidth = 16; g.stroke(path);
-    g.globalAlpha = .2; g.lineWidth = 5; g.stroke(path);
-    g.globalAlpha = .95; g.lineWidth = 1.7; g.stroke(path);
+    g.globalAlpha = .07 * soft; g.lineWidth = 16 * p.f; g.stroke(path);
+    g.globalAlpha = .2 * soft; g.lineWidth = 5 * p.f; g.stroke(path);
+    g.globalAlpha = .95 * soft; g.lineWidth = 1.7; g.stroke(path);
     // 先端にこぼれる火の粉
     for (let i = 0; i < 5; i++) {
       const q = p[Math.min(N, Math.floor(N * (.55 + Math.random() * .4)))], d = Math.random() * 16;
@@ -65,13 +70,26 @@ export function makePicture(canvas, blasts, caption, instant, onDone) {
     }
     g.globalAlpha = 1;
   };
+  // ともした提灯の灯り
+  const glow = (l) => {
+    const f = depth(end - l.z), x = ox + (VX + (l.x - VX) * f) * k, y = oy - (VY + (l.y - VY) * f) * k, r = 1.5 * f * k;
+    g.globalCompositeOperation = 'lighter';
+    const h = g.createRadialGradient(x, y, 0, x, y, r);
+    h.addColorStop(0, 'rgba(255,120,50,.6)'); h.addColorStop(.3, 'rgba(230,60,20,.28)'); h.addColorStop(1, 'rgba(120,10,0,0)');
+    g.fillStyle = h; g.fillRect(x - r, y - r, r * 2, r * 2);
+    const c = g.createRadialGradient(x, y, 0, x, y, r * .34);
+    c.addColorStop(0, '#ffe2a0'); c.addColorStop(.45, '#ff8a3a'); c.addColorStop(1, '#d8341c');
+    g.globalCompositeOperation = 'source-over'; g.fillStyle = c;
+    g.beginPath(); g.ellipse(x, y, r * .2, r * .26, 0, 0, 7); g.fill();
+  };
+  const soft = Math.min(1, 7.5 / Math.sqrt(Math.max(1, S.length)));   // 重なりすぎて白く飛ぶのを防ぐ
   let i = 0, dead = false;
   const total = instant ? 1 : 110;
   const step = () => {
     if (dead) return;
     const n = Math.ceil(S.length / total);
     for (let j = 0; j < n && i < S.length; j++) one(S[i++]);
-    if (i < S.length) requestAnimationFrame(step); else { drawCaption(); onDone(); }
+    if (i < S.length) requestAnimationFrame(step); else { lamps.filter((l) => l.lit).forEach(glow); drawCaption(); onDone(); }
   };
   step();
   return () => { dead = true; };

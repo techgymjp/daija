@@ -39,14 +39,14 @@ class Ring {
   }
 }
 
-const SEG = 26;           // 光の跡1本の分割数
+const SEG = Q.seg;           // 光の跡1本の分割数
 export const TRAIL_LIFE = 2.3;
 const P_LAYOUT = [['position', 3, 0], ['aVel', 3, 3], ['aTime', 3, 6]]; // aTime: 生まれた時刻, 寿命, 乱数
 
 export class Fire {
   constructor(scene) {
     const defines = { DRAG: T.fireDrag.toFixed(4), GRAV: T.fireGravity.toFixed(4) };
-    this.u = { uTime: { value: 0 }, uScale: { value: 500 }, uGain: { value: 1 }, uLit: { value: 0 } };
+    this.u = { uTime: { value: 0 }, uScale: { value: 500 }, uGain: { value: 1 }, uLit: { value: 0 }, uScroll: { value: 0 } };
     const add = (o, order) => { o.frustumCulled = false; o.renderOrder = order; scene.add(o); return o; };
     const mat = (vertexShader, fragmentShader, blending = THREE.AdditiveBlending) => new THREE.ShaderMaterial({
       defines, uniforms: this.u, vertexShader, fragmentShader, blending,
@@ -125,12 +125,12 @@ export class Fire {
     this.trails.geo.setIndex(idx);
     add(new THREE.Mesh(this.trails.geo, mat(/* glsl */`
       attribute vec2 aSide; attribute float aAlong, aBirth, aEdge, aSeed;
-      uniform float uTime; varying float vAge, vAlong, vEdge, vSeed;
+      uniform float uTime, uScroll; varying float vAge, vAlong, vEdge, vSeed;
       void main(){
         vAge = uTime - aBirth; vAlong = aAlong; vEdge = aEdge; vSeed = aSeed;
         if (vAge < -100.0) { gl_Position = vec4(2.,2.,2.,1.); return; }
         float w = (0.075 + 0.12 * exp(-max(vAge, 0.0) * 2.5)) * (1.0 - 0.45 * aAlong);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position + vec3(aSide * w * aEdge, 0.0), 1.0);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position + vec3(aSide * w * aEdge, -uScroll), 1.0);
       }`, /* glsl */`
       uniform float uGain; varying float vAge, vAlong, vEdge, vSeed;
       void main(){
@@ -149,7 +149,7 @@ export class Fire {
   }
 
   reset() {
-    this.blasts = []; this.blast = null;
+    this.blasts = []; this.blast = null; this.scroll = 0;
     for (const r of [this.flames, this.sparks, this.smoke, this.trails]) r.clear();
   }
 
@@ -157,7 +157,7 @@ export class Fire {
 
   start(time, power, breath) {
     this.blast = {
-      t0: time, power, seconds: T.fireSeconds * (0.55 + 0.45 * breath) * (0.75 + power / 45),
+      t0: time, power, scroll: this.scroll, seconds: T.fireSeconds * (0.55 + 0.45 * breath) * (0.75 + power / 45),
       samples: [], trailAcc: 0.5, flameAcc: 0, sparkAcc: 0, smokeAcc: 1, sampleAcc: 1,
     };
     this.blasts.push(this.blast);
@@ -173,7 +173,7 @@ export class Fire {
     const vx = dir.x * speed + sideVel, vy = dir.y * speed, vz = dir.z * speed;
 
     b.sampleAcc += dt * 60;
-    if (b.sampleAcc >= 1) { b.sampleAcc -= 1; b.samples.push([mouth.x, mouth.y, vx, vy]); }
+    if (b.sampleAcc >= 1) { b.sampleAcc -= 1; b.samples.push([mouth.x, mouth.y, vx, vy, time]); }
 
     b.trailAcc += dt * Q.perBlast / b.seconds;
     while (b.trailAcc >= 1) { b.trailAcc -= 1; this.addTrail(time, mouth, vx, vy, vz); }
@@ -184,6 +184,14 @@ export class Fire {
     b.smokeAcc += dt * Q.smoke / 5;
     while (b.smokeAcc >= 1) { b.smokeAcc -= 1; this.addPoint(this.smoke, time, mouth, vx * .3, vy * .3, 0, 3, 1, 3 + Math.random() * 2); }
     return Math.min(1, k * 7) * (1 - k * k);
+  }
+
+  // 提灯に火がともった瞬間の、小さな火の粉
+  burst(time, at) {
+    for (let i = 0; i < 12; i++) {
+      const a = Math.random() * 6.283, v = 1.5 + Math.random() * 2.5;
+      this.addPoint(this.sparks, time, at, Math.cos(a) * v, Math.sin(a) * v + 1, 0, 1, 1, .4 + Math.random() * .5);
+    }
   }
 
   addPoint(ring, time, m, vx, vy, vz, spread, scale, life) {
@@ -211,7 +219,7 @@ export class Fire {
       // 大蛇の顔を線で隠さないよう、跡は大蛇の後ろへ回す
       const z = p.z + (-3 - p.z) * Math.min(1, al * 7);
       for (let e = -1; e <= 1; e += 2, at += 9) {
-        this.trails.data.set([p.x, p.y, z, nx, ny, al, time + t, e, seed], at);
+        this.trails.data.set([p.x, p.y, z + this.scroll, nx, ny, al, time + t, e, seed], at);
       }
     }
   }

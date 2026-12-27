@@ -122,7 +122,7 @@ function grab() { if (!ready()) return; held = true; if (runTime >= 0) $('hint')
 
 // ── 競演 ──
 const lookOf = (k) => { const v = store.get('duel' + k); return v !== null && +v >= 0 && +v < KINDS.length ? Math.floor(+v) : k === 'Me' ? RUN.kind : 1; };
-const levelNow = () => Math.max(1, Math.min(5, Math.floor(+store.get('duelLevel') || 2)));
+const levelNow = () => Math.max(1, Math.min(5, Math.floor(+store.get('duelLevel') || 1)));
 function tellDuel() {
   const s = LANGS[lang];
   for (const [id, n] of [['duelMe', lookOf('Me')], ['duelFoe', lookOf('Foe')]]) {

@@ -40,7 +40,7 @@ Web 版と同じファイルを Capacitor でアプリに同梱します。ア�
 | リワード | 「かませ」のご利益が3以下のとき、見ると1回やり直せる（1回の巡行で3回まで。`js/config.js` の `REDO`） |
 
 - APK はいつもテスト広告。`.aab` だけが本番の広告になる（`ADMOB_MODE=production`）。**本番の広告を自分で押さない**
-- 広告ユニット ID は `js/ads.js` の `production`、AdMob のアプリ ID は `android/app/src/main/res/values/strings.xml`。アプリ ID とバナーは設定済み。**全画面とリワードは未設定**（空の種類の広告は出ない）
+- 広告ユニット ID は `js/ads.js` の `production`、AdMob のアプリ ID は `android/app/src/main/res/values/strings.xml`。すべて設定済み（空にした種類の広告は出ない）
 
 ## ライセンス
 

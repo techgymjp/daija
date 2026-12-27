@@ -4,12 +4,18 @@ import { Neck, Jaw, beatSeconds } from './physics.js';
 import { travelled, litBy, sections, slopeAt, windAt } from './street.js';
 import { Sound } from './audio.js';
 import { makePicture } from './picture.js';
+import { tonight, dayNumber, dayLabel, untilNext } from './daily.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
   get(k) { try { return localStorage.getItem('daija.' + k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('daija.' + k, v); } catch { /* 保存できなくても遊べる */ } },
 };
+
+// 今夜の通りの記録
+const LAMP = (r) => `<svg viewBox="0 0 24 34" aria-hidden="true"><path d="M8 4h8M8 30h8" stroke="#8d7a5c" stroke-width="3"/><ellipse cx="12" cy="17" rx="10" ry="12" fill="${r === null ? '#1f2038' : `hsl(${14 + r * 24} 95% ${24 + r * 38}%)`}" stroke="${r === null ? '#4a4b68' : 'none'}"${r ? ` style="filter:drop-shadow(0 0 ${2 + r * 7}px #ff7a30)"` : ''}/></svg>`;
+const nights = () => { try { return JSON.parse(store.get('nights')) || {}; } catch { return {}; } };
+let saved = null;            // 見返しているときの、その日の結果
 
 // ── 大蛇と通り ──
 const pickOf = (k, n) => { const v = +store.get(k); return v >= 0 && v < n ? Math.floor(v) : 0; };
@@ -45,7 +51,7 @@ function applyLang() {
   $('k1').textContent = isTouch ? s.t1 : s.p1;
   $('k3').textContent = isTouch ? s.t3 : s.p3;
   $('picture').setAttribute('aria-label', s.result);
-  tellChoice();
+  tellChoice(); tellTonight(); tellAgain();
   const t = $('titleText'); t.className = s.stack ? 'stack' : ''; t.textContent = s.stack ? '' : s.title;
   if (s.stack) { t.setAttribute('aria-label', s.title); s.stack.forEach((x) => { const e = document.createElement('span'); e.textContent = x; t.append(e); }); } else t.removeAttribute('aria-label');
 }
@@ -60,7 +66,7 @@ applyLang();
 let screen = 'load';
 function show(name) {
   screen = name; document.body.dataset.screen = name;
-  for (const id of ['title', 'select', 'play', 'result']) $(id).hidden = id !== name;
+  for (const id of ['title', 'select', 'tonight', 'play', 'result']) $(id).hidden = id !== name;
 }
 
 // ── 遊び ──
@@ -71,20 +77,23 @@ const dir = {};
 let act = 'run', actAt = 0, touchAt = 0, twinAt = 0, jaw = null, luck = 1, bow = 0;
 let scroll = 0, prevPush = 0, cueAt = 0;
 const hideLamps = () => { stage.rowG.visible = stage.lampM.visible = stage.capM.visible = false; };
-const litCount = () => stage.street.lamps.filter((l) => l.lit).length;
+let litN = 0;
+const litCount = () => litN;
 
 function startRun() {
   sound.unlock();
   cancelPicture?.(); cancelPicture = null; blob = null;
-  now = 0; runTime = -1.1; ending = 0; act = 'run'; twinAt = 0; jaw = null; luck = 1; bow = 0; stage.closeTarget = 0; stage.people.root.visible = false; $('cap').classList.remove('on'); $('hint').classList.remove('press'); lastBlast = -9; pointer = null; held = false; keys = 0;
+  now = 0; runTime = -1.1; ending = 0; act = 'run'; litN = 0; twinAt = 0; jaw = null; luck = 1; bow = 0; stage.closeTarget = 0; stage.people.root.visible = false; $('cap').classList.remove('on'); $('hint').classList.remove('press'); lastBlast = -9; pointer = null; held = false; keys = 0;
   neck.reset(); stage.fire.reset(); stage.resetStreet(); scroll = 0; stage.rowG.visible = stage.lampM.visible = stage.capM.visible = true; stage.viewTarget = 1;
   $('hint').classList.remove('off');
   sound.stopDrum(); sound.startDrum(.5); sound.startMusic(.42, .5);
   show('play');
 }
 function toTitle() {
+  saved = null; tellTonight();
   cancelPicture?.(); cancelPicture = null;
-  stage.fire.reset(); stage.resetStreet(); hideLamps(); scroll = 0; neck.reset(); stage.viewTarget = 0; now = 0; pointer = null; held = false;
+  if (RUN.seed) useMine();
+  litN = 0; stage.fire.reset(); stage.resetStreet(); hideLamps(); scroll = 0; neck.reset(); stage.viewTarget = 0; now = 0; pointer = null; held = false;
   show('title');
 }
 function setTarget(x) {
@@ -159,20 +168,74 @@ addEventListener('keyup', (e) => {
   if ((e.key === 'ArrowLeft' && keys < 0) || (e.key === 'ArrowRight' && keys > 0)) { keys = 0; if (pointer === null) held = false; }
 });
 
+// ── 今夜の通り ──
+function tellTonight() {
+  const t = tonight(), s = S(), n = nights();
+  $('tonightDone').hidden = !n[t.day];
+  $('tonightDay').textContent = dayLabel(t.day, lang);
+  const b = document.createElement('b'), c = document.createElement('span');
+  b.textContent = `${s.k[t.kind]} × ${s.r[t.street]}`; c.textContent = `${s.kd[t.kind]} / ${s.rd[t.street]}`;
+  $('tonightWhat').replaceChildren(b, c);
+  // この7日間。遊んだ夜は、ともした数だけ明るい
+  const week = Array.from({ length: 7 }, (_, i) => n[t.day - 6 + i] || null);
+  $('nights').innerHTML = week.map((v) => LAMP(v ? v[0] / v[1] : null)).join('');
+  $('nights').setAttribute('aria-label', `${week.filter(Boolean).length} / 7`);
+}
+function tellAgain() { $('again').textContent = RUN.seed || saved ? S().start : S().again; }
+function useRun(k, r, seed) {
+  const kind = k !== RUN.kind; setRun(k, r, seed); tellChoice();
+  if (kind) stage.setSerpent();
+  stage.setStreet(); hideLamps(); litN = 0;
+}
+const useMine = () => useRun(pickOf('kind', KINDS.length), pickOf('street', STREETS.length), 0);
+function openTonight() {
+  const t = tonight(), old = nights()[t.day];
+  tellTonight();
+  if (old) { showSaved(t, old); return; }
+  useRun(t.kind, t.street, t.seed); show('tonight');
+}
+function clock() {
+  const m = Math.max(0, Math.ceil(untilNext() / 60000));
+  $('nextTime').textContent = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+}
+setInterval(() => { if (!$('nextIn').hidden) clock(); }, 10000);
+function score(lit, of, l) {
+  $('count').textContent = `${lit} / ${of}`;
+  $('luck').textContent = '●'.repeat(l) + '○'.repeat(5 - l); $('luck').setAttribute('aria-label', `${l} / 5`);
+}
+// 遊び終えた夜は、その絵をもう一度見られる
+function showSaved(t, [lit, of, l]) {
+  cancelPicture?.(); cancelPicture = null;
+  saved = { ...t, lit, of, luck: l }; blob = null; $('save').disabled = true;
+  score(lit, of, l); tellAgain(); $('nextIn').hidden = false; clock(); show('result');
+  const cv = $('picture'), src = store.get('nightPicture'), im = new Image(), me = saved;
+  cv.width = 1080; cv.height = 1180;
+  if (src) { im.onload = () => { if (saved !== me) return; cv.getContext('2d').drawImage(im, 0, 0); cv.toBlob((b) => { if (saved === me) { blob = b; $('save').disabled = !b; } }, 'image/png'); }; im.src = src; }
+}
+function keepNight() {
+  const n = nights(); if (n[RUN.seed]) return;
+  n[RUN.seed] = [litN, stage.street.lamps.length, luck];
+  for (const k of Object.keys(n)) if (k < RUN.seed - 60) delete n[k];
+  store.set('nights', JSON.stringify(n)); store.set('nightPicture', '');
+  tellTonight();
+}
+
 function finish() {
+  saved = null; tellAgain(); $('nextIn').hidden = !RUN.seed; clock();
+  if (RUN.seed) keepNight();
   sound.play('bell', .25, .8); sound.musicVolume(.2);
   show('result');
   const s = S(), font = getComputedStyle($('titleText')).fontFamily;
   blob = null; $('save').disabled = true;
-  $('count').textContent = `${litCount()} / ${stage.street.lamps.length}`;
-  $('luck').textContent = '●'.repeat(luck) + '○'.repeat(5 - luck); $('luck').setAttribute('aria-label', `${luck} / 5`);
+  score(litN, stage.street.lamps.length, luck);
   const cv = $('picture');
   cancelPicture = makePicture(cv, stage.fire.blasts, stage.street.lamps, scroll, { title: s.title, rtl: s.rtl, font }, gentle, () => {
+    if (RUN.seed) store.set('nightPicture', cv.toDataURL('image/jpeg', .82));
     cv.toBlob((b) => { blob = b; $('save').disabled = !b; }, 'image/png');
   });
 }
 
-let last = 0, acc = 0, demo = 0;
+let last = 0, acc = 0, demo = 0, skip = false;
 const STEP = 1 / 120;
 function frame(ms) {
   requestAnimationFrame(frame);
@@ -180,11 +243,13 @@ function frame(ms) {
   if (document.hidden) return;
   sound.tick(screen === 'result' ? 0 : Math.abs(neck.headVel) * (screen === 'play' ? 1 : 0));
   if (screen === 'result' || screen === 'load') return;      // 絵を見ている間は3Dを止めて電池を守る
+  if (stage.half && !skip && raw < 24) { skip = true; last -= raw; return; }
+  skip = false;
   if (raw < 250) stage.adapt(raw);
   const dt = Math.min(raw / 1000, .05);
 
   let tgt = null;
-  if (screen === 'title' || screen === 'select') { demo += dt; tgt = Math.sin(demo * Math.PI / beatSeconds() * .5) * .75; }
+  if (screen === 'title' || screen === 'select' || screen === 'tonight') { demo += dt; tgt = Math.sin(demo * Math.PI / beatSeconds() * .5) * .75; }
   else if (held && act === 'run') tgt = target;
   const slope = screen === 'play' ? slopeAt(runTime) : 0, wind = windAt(Math.max(0, runTime));
   T.reach = RUN.reach * (1 - 3 * slope);        // 上りは首が重く、下りは軽い
@@ -211,6 +276,7 @@ function frame(ms) {
     else if (act === 'bite') bite(dt);
     else { bow *= Math.exp(-dt * 3); if (now > ending) { finish(); return; } }
     litBy(stage.street.lamps, stage.fire.blasts, now, scroll, stage.camera.position, (l, b) => {
+      litN++;
       sound.lamp(b.hits, l.x * .1);
       stage.fire.burst(now, { x: l.x, y: l.y + slope * (l.z - scroll), z: l.z - scroll });
     }, slope);
@@ -243,7 +309,8 @@ function frame(ms) {
 // ── シェア ──
 const toast = (m) => { const t = $('toast'); t.textContent = m; t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 1800); };
 $('share').onclick = async () => {
-  const text = `${S().shareText}\n🏮 ${$('count').textContent}　😭 ${luck} / 5\n${S().k[RUN.kind]} × ${S().r[RUN.street]}\n${S().title} #techgym\n${GAME_URL}`;
+  const w0 = saved || { ...RUN, luck, day: RUN.seed }, night = w0.day ? `${S().tonight}（${dayLabel(w0.day, lang)}）\n` : '';
+  const text = `${night}${S().shareText}\n🏮 ${$('count').textContent}　😭 ${w0.luck} / 5\n${S().k[w0.kind]} × ${S().r[w0.street]}\n${S().title} #techgym\n${GAME_URL}`;
   const file = blob && new File([blob], 'daija.png', { type: 'image/png' });
   if (navigator.share && isTouch) {
     // 画像と一緒だと URL を落とすアプリがあるので、URL は文の中に入れる
@@ -262,7 +329,11 @@ $('save').onclick = () => {
 $('start').onclick = (e) => { e.currentTarget.blur(); sound.unlock(); show('select'); };
 $('kinds').onclick = (e) => { const b = e.target.closest('button'); if (b) choose(+b.dataset.i, RUN.street); };
 $('roads').onclick = (e) => { const b = e.target.closest('button'); if (b) choose(RUN.kind, +b.dataset.i); };
-$('go').onclick = $('again').onclick = (e) => { e.currentTarget.blur(); startRun(); };
+$('go').onclick = (e) => { e.currentTarget.blur(); startRun(); };
+$('again').onclick = (e) => { e.currentTarget.blur(); if (RUN.seed || saved) { toTitle(); show('select'); } else startRun(); };
+$('tonightBtn').onclick = (e) => { e.currentTarget.blur(); sound.unlock(); openTonight(); };
+$('tonightGo').onclick = (e) => { e.currentTarget.blur(); if (dayNumber() !== RUN.seed) { useMine(); openTonight(); } else startRun(); };
+$('tonightBack').onclick = toTitle;
 $('home').onclick = toTitle;
 $('howBtn').onclick = () => $('how').showModal();
 $('setBtn').onclick = () => $('settings').showModal();
@@ -273,7 +344,7 @@ document.querySelectorAll('dialog').forEach((d) => {
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { sound.suspend(); if (screen === 'play') { pointer = null; held = false; keys = 0; } }
-  else if (screen !== 'load') sound.unlock();
+  else { if (screen !== 'load') sound.unlock(); if (screen === 'title') tellTonight(); }
 });
 addEventListener('pointerup', () => {
   if (screen === 'load') return;
@@ -286,18 +357,24 @@ async function boot() {
   const t0 = performance.now(), bar = (v) => { $('loadBar').style.transform = `scaleX(${v})`; };
   bar(.05);
   const mod = import('./stage.js');
-  await sound.load((p) => bar(.05 + p * .6)).catch((e) => console.warn('audio', e));
+  // 音と3Dを並行して用意する
+  const audio = sound.load((p) => bar(.05 + p * .6)).catch((e) => console.warn('audio', e));
   const { Stage } = await mod;
   try { stage = new Stage($('gl')); } catch (e) { $('notice').textContent = 'WebGL ✕'; throw e; }
   stage.viewTarget = 0; bar(.85);
-  await document.fonts?.ready;
+  // 前に下げた描く量から始める。日が変わったら、1段だけ戻して試す
+  const [lv, on] = (store.get('level') || '0,0').split(',').map(Number);
+  if (lv > 0) stage.setLevel(Math.min(3, on === dayNumber() ? lv : lv - 1));
+  stage.onLevel = (n) => store.set('level', `${n},${dayNumber()}`);
+  await audio; await document.fonts?.ready;
   addEventListener('resize', () => stage.resize());
   stage.renderer.compile(stage.scene, stage.camera);
-  stage.place(.016, 0, 0); stage.render(); hideLamps(); bar(1);
+  stage.place(.016, 0, 0); stage.people.root.visible = true; stage.people.update(stage.serpent.lips, 0, null, 0); stage.render(); stage.people.root.visible = false;   // 初めて出る瞬間に止まらないよう、先に一度描く
+  hideLamps(); bar(1);
   const rest = 1800 - (performance.now() - t0);            // 注意書きを読める時間を取る
   if (rest > 0) await new Promise((r) => setTimeout(r, rest));
   show('title'); $('load').classList.add('out'); setTimeout(() => { $('load').hidden = true; }, 520);
-  if (new URLSearchParams(location.search).has('debug')) window.__daija = { neck, stage, state: () => ({ screen, act, close: jaw?.close, jv: jaw?.vel, luck, hold: act === 'bite' ? now - actAt : 0, scroll, lit: litCount(), of: stage.street.lamps.length, now, runTime, blasts: stage.fire.blasts.length, dpr: stage.dpr }) };
+  if (new URLSearchParams(location.search).has('debug')) window.__daija = { neck, stage, state: () => ({ screen, act, close: jaw?.close, jv: jaw?.vel, luck, hold: act === 'bite' ? now - actAt : 0, scroll, lit: litCount(), of: stage.street.lamps.length, now, runTime, blasts: stage.fire.blasts.length, dpr: stage.dpr, level: stage.level }) };
   last = performance.now(); requestAnimationFrame(frame);
 }
 boot();

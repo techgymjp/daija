@@ -38,7 +38,11 @@ button{border:0;background:none;cursor:pointer;touch-action:manipulation;min-hei
 #title .main{width:min(300px,78vw);font-size:1.32rem;min-height:66px}
 .icon{position:absolute;top:max(10px,env(safe-area-inset-top));inset-inline-end:10px;width:48px;height:48px;padding:12px;display:grid;place-items:center;opacity:.85}
 
-#select{display:flex;align-items:flex-end;justify-content:center;padding-inline:14px}
+#title .second{width:min(300px,78vw)}#title .second i{font-style:normal;color:var(--gold);margin-inline-start:8px}
+#tonight h2{font-size:1.25rem}#tonightDay{color:var(--gold);margin-top:4px;font-size:1.05rem}
+#nights{display:flex;justify-content:center;gap:10px;margin:2px 0 16px}#nights svg{width:28px;height:40px;overflow:visible}
+#nextIn{font-size:.92rem;color:#cfc3ac;font-variant-numeric:tabular-nums}#nextTime{color:var(--gold);font-weight:700;margin-inline-start:6px}
+#select,#tonight{display:flex;align-items:flex-end;justify-content:center;padding-inline:14px}
 .panel{width:min(440px,100%);background:#0b0c1ee8;border-radius:12px;padding:16px 14px 14px;box-shadow:0 0 0 1px #f6e8c822,0 10px 50px #000a;text-align:center}
 .pick{display:flex;justify-content:center;gap:8px}
 .pick button{padding:0;width:58px;height:58px;min-height:0;display:grid;place-items:center;border-radius:50%;color:#d8ccb4}
@@ -96,7 +100,7 @@ input[role=switch]:checked{background:var(--red)}input[role=switch]:checked::aft
  #title nav{width:auto;align-items:stretch;margin-bottom:6vh}#title .main{width:300px}
  #titleText.stack{margin-top:5vh;max-width:none;font-size:11vh}
 }
-@media (min-aspect-ratio:1/1){#select{align-items:center;justify-content:flex-start;padding-inline:max(5vw,20px)}.panel{width:360px}}
+@media (min-aspect-ratio:1/1){#select,#tonight{align-items:center;justify-content:flex-start;padding-inline:max(5vw,20px)}.panel{width:360px}}
 @media (max-height:480px){.said{min-height:0;margin:2px 0 6px;font-size:.82rem}.said b{font-size:.92rem}.pick button{width:48px;height:48px}.kind i{width:34px;height:34px}.panel{padding:10px}.panel .main{min-height:46px}
  #title .main{min-height:52px}#title nav{gap:2px;margin-bottom:0}#titleText{margin-top:2vh}
  #result{display:grid;grid-template-columns:auto minmax(200px,340px);justify-content:center;align-content:center;column-gap:28px;row-gap:8px}#picture{grid-row:1/4;grid-column:1;max-height:calc(100dvh - 40px)}#result h2,#result nav{grid-column:2;width:auto}}

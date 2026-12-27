@@ -71,7 +71,7 @@ export const KAMASE = {
   tooFast: 0.92,        // これより速いと、曳き手が口を支えて止める
 };
 
-const fixed = {};
+const fixed = {}, BASE = { ...TUNE };
 if (typeof location !== 'undefined') {
   for (const [k, v] of new URLSearchParams(location.search)) {
     if (k in TUNE && v !== '' && Number.isFinite(+v)) TUNE[k] = fixed[k] = +v;
@@ -82,6 +82,14 @@ export const isTouch = typeof matchMedia !== 'undefined' &&
   !matchMedia('(hover: hover) and (pointer: fine)').matches;
 
 // 端末ごとの重さ。スマホは描く量を減らす
+// 動きが重いとき、上から順に段を下げる。dpr: 細かさ、rate: 火の粒の量、blocks: 見える町並みの長さ
+export const LEVELS = [
+  { dpr: 1, rate: 1, blocks: 9, smoke: true },
+  { dpr: .78, rate: .8, blocks: 9, smoke: true },
+  { dpr: .62, rate: .55, blocks: 4, smoke: false },
+  { dpr: .5, rate: .4, blocks: 3, smoke: false, half: true },   // half: 1秒30コマに落として、一定に保つ
+];
+
 export const QUALITY = isTouch
   ? { dpr: 1.5, minDpr: 0.9, aa: false, sparks: 460, flames: 210, smoke: 14, filaments: 560, seg: 18,
       perBlast: 15, sparkRate: 230, flameRate: 110, stars: 140 }
@@ -89,9 +97,11 @@ export const QUALITY = isTouch
       perBlast: 28, sparkRate: 520, flameRate: 170, stars: 420 };
 
 // 選んだ大蛇の値に切り替える。URL で指定した値はいつも優先する
-const BASE = { ...TUNE };
-export const RUN = { kind: 0, street: 0, reach: TUNE.reach };
-export function setRun(kind, street) {
-  Object.assign(TUNE, BASE, KINDS[kind].tune, fixed);
-  Object.assign(RUN, { kind, street, reach: TUNE.reach });
+
+export const RUN = { kind: 0, street: 0, seed: 0, reach: TUNE.reach };
+const testing = typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug');
+// seed: 今夜の通りの日付。0 なら、いつもの並び。今夜の通りでは全員の条件をそろえるため、URL の指定は使わない
+export function setRun(kind, street, seed = 0) {
+  Object.assign(TUNE, BASE, KINDS[kind].tune, seed && !testing ? {} : fixed);
+  Object.assign(RUN, { kind, street, seed, reach: TUNE.reach });
 }

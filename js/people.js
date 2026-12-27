@@ -1,10 +1,13 @@
 import * as THREE from '../vendor/three.module.min.js';
+import { isTouch } from './config.js';
 import { Paint, canvasTexture } from './build.js';
 
 // 最後の「かませ」に出る人たち。赤ちゃんは、ずっと親が抱いている。けがや血は決して描かない。
+const FS = isTouch ? .5 : 1;      // 顔の絵の細かさ
 const SKIN = '#f0bd96';
 
 function face(g, mood, k) {
+  g.setTransform(FS, 0, 0, FS, 0, 0);
   g.fillStyle = SKIN; g.fillRect(0, 0, 1024, 512);
   g.save(); g.translate(256, 262);
   g.lineCap = 'round'; g.lineWidth = 9; g.strokeStyle = g.fillStyle = '#2a1714';
@@ -45,7 +48,7 @@ const M = () => new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x
 const ball = new THREE.SphereGeometry(1, 16, 12), cyl = new THREE.CylinderGeometry(1, 1, 1, 10);
 
 function headOf(r, mood) {
-  let ctx; const tex = canvasTexture(1024, 512, (g) => { ctx = g; face(g, mood, 1); });
+  let ctx; const tex = canvasTexture(1024 * FS, 512 * FS, (g) => { ctx = g; face(g, mood, 1); });
   const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: .22 }));
   m.paint = (md, k) => { face(ctx, md, k); tex.needsUpdate = true; };
   return m;

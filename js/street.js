@@ -40,7 +40,7 @@ export function slopeAt(t) {
 // 横風。通りの途中で向きが変わる
 export function windAt(t) {
   const w = STREETS[RUN.street].wind || 0, { mid } = sections();
-  return w * (1 - 2 * smooth(mid - 1, mid + 1, t)) * (.85 + .15 * Math.sin(t * .9));
+  return (RUN.seed % 2 ? -w : w) * (1 - 2 * smooth(mid - 1, mid + 1, t)) * (.85 + .15 * Math.sin(t * .9));
 }
 // 通りごとの並べ方
 const PLACE = {
@@ -53,8 +53,17 @@ const PLACE = {
 
 export function makeStreet() {
   const place = PLACE[STREETS[RUN.street].id];
+  // 今夜の通り：日付から、列の順番・左右・位置を少しずつ変える
+  let sd = (RUN.seed * 48271 + 11) % 2147483647; for (let i = 0; i < 5; i++) sd = (sd * 16807) % 2147483647;
+  const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const mix = (set) => {
+    if (!RUN.seed) return set;
+    const a = set.map((r) => { const f = rnd() < .5 ? -1 : 1; return r.map(([x, y]) => [Math.max(-4.7, Math.min(4.7, x * f + (rnd() - .5) * .6)), y + (rnd() - .5) * .6]); });
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  };
   const { mid, plaza } = sections(), rows = [], lamps = [];
-  const put = (set, from, to) => set.forEach((raw, i) => {
+  const put = (set, from, to) => mix(set).forEach((raw, i) => {
     const z = travelled(from + (to - from) * (i + .5) / set.length), hang = raw.map(([x, y]) => place(x, y, set === HIGH));
     rows.push({ z, hang });
     for (const [x, y] of hang) lamps.push({ x, y, z, row: rows.length - 1, lit: false, at: 0 });
@@ -63,7 +72,7 @@ export function makeStreet() {
   return { rows, lamps };
 }
 
-const p = {};
+const p = {}, P0 = { x: 0, y: 0, z: 0 }, V0 = { x: 0, y: 0, z: 0 };
 // カメラから見えている位置で当たりを見る。見た目どおりに届けば、ともる。
 // blasts: 吹いた火の記録。cam: {x,y,z}。scroll: 進んだ距離
 export function litBy(lamps, blasts, now, scroll, cam, onLit, slope = 0) {
@@ -78,7 +87,8 @@ export function litBy(lamps, blasts, now, scroll, cam, onLit, slope = 0) {
       for (const s of B.samples) {
         const t = now - s[4];
         if (t < 0 || t > 1.9) continue;
-        flight({ x: s[0], y: s[1], z: 0 }, { x: s[2] * .94, y: s[3] * .94, z: 0 }, t, p, s[5]);
+        P0.x = s[0]; P0.y = s[1]; V0.x = s[2] * .94; V0.y = s[3] * .94;
+        flight(P0, V0, t, p, s[5]);
         const r = (T.lampReach + t * .08) * k, dx = p.x - lx, dy = p.y - ly;
         if (dx * dx + dy * dy < r * r) { l.lit = true; l.at = now; B.hits = (B.hits || 0) + 1; onLit(l, B); break search; }
       }

@@ -49,7 +49,7 @@ export class Fire {
   constructor(scene) {
     const defines = { DRAG: T.fireDrag.toFixed(4), GRAV: T.fireGravity.toFixed(4) };
     this.u = { uTime: { value: 0 }, uScale: { value: 500 }, uGain: { value: 1 }, uLit: { value: 0 }, uScroll: { value: 0 }, uSlope: { value: 0 } };
-    this.force = 0;
+    this.force = 0; this.rate = 1; this.smokeOn = true;
     const add = (o, order) => { o.frustumCulled = false; o.renderOrder = order; scene.add(o); return o; };
     const mat = (vertexShader, fragmentShader, blending = THREE.AdditiveBlending) => new THREE.ShaderMaterial({
       defines, uniforms: this.u, vertexShader, fragmentShader, blending,
@@ -179,13 +179,13 @@ export class Fire {
     b.sampleAcc += dt * 60;
     if (b.sampleAcc >= 1) { b.sampleAcc -= 1; b.samples.push([mouth.x, mouth.y, vx, vy, time, this.force]); }
 
-    b.trailAcc += dt * Q.perBlast / b.seconds;
+    b.trailAcc += dt * Q.perBlast * this.rate / b.seconds;
     while (b.trailAcc >= 1) { b.trailAcc -= 1; this.addTrail(time, mouth, vx, vy, vz); }
-    b.flameAcc += dt * Q.flameRate;
+    b.flameAcc += dt * Q.flameRate * this.rate;
     while (b.flameAcc >= 1) { b.flameAcc -= 1; this.addPoint(this.flames, time, mouth, vx, vy, vz, 1.2, .92, .35 + Math.random() * .55); }
-    b.sparkAcc += dt * Q.sparkRate;
+    b.sparkAcc += dt * Q.sparkRate * this.rate;
     while (b.sparkAcc >= 1) { b.sparkAcc -= 1; this.addPoint(this.sparks, time, mouth, vx, vy, vz, 1.9, 1, .6 + Math.random() * 1.3); }
-    b.smokeAcc += dt * Q.smoke / 5;
+    b.smokeAcc += this.smokeOn ? dt * Q.smoke / 5 : 0;
     while (b.smokeAcc >= 1) { b.smokeAcc -= 1; this.addPoint(this.smoke, time, mouth, vx * .3, vy * .3, 0, 3, 1, 3 + Math.random() * 2); }
     return Math.min(1, k * 7) * (1 - k * k);
   }

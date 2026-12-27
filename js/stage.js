@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { QUALITY as Q, TUNE as T, RUN, STREETS, isTouch } from './config.js';
+import { QUALITY as Q, TUNE as T, RUN, STREETS, LEVELS, isTouch } from './config.js';
 import { makeStreet } from './street.js';
 import { Paint, canvasTexture } from './build.js';
 import { Serpent } from './serpent.js';
@@ -12,7 +12,7 @@ export class Stage {
   constructor(canvas) {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: Q.aa, alpha: false, powerPreference: 'high-performance', stencil: false });
     r.toneMapping = THREE.NoToneMapping;
-    this.dpr = Math.min(devicePixelRatio || 1, Q.dpr);
+    this.level = 0; this.baseDpr = this.dpr = Math.min(devicePixelRatio || 1, Q.dpr);
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x05060f);
     this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 190);
@@ -248,6 +248,7 @@ export class Stage {
     this.streetU.uWind.value = wind; this.streetU.uTime.value = now; this.streetU.uLit.value = lit;
     const L = 18, span = L * this.blocks.length;
     this.blocks.forEach((b, i) => { b.position.z = ((i * L - scroll) % span + span) % span - span + 26; });
+    this.showBlocks();
     this.stone.offset.y = -(scroll * 60 / 190) % 1;
     this.rowG.position.z = -scroll;
     const P = this.haloG.attributes.position, A = this.haloG.attributes.aLit;
@@ -278,15 +279,21 @@ export class Stage {
     this.camera.updateProjectionMatrix();
   }
 
-  // 重ければ、描く細かさを自動で下げる
+  // 重い端末では、描く量を自動で下げていく。下げた段は次に開いたときも使う
   adapt(ms) {
-    this.ema = this.ema ? this.ema * .95 + ms * .05 : ms;
+    this.ema = this.ema ? this.ema * .94 + Math.min(ms, 90) * .06 : ms;
     this.frames = (this.frames || 0) + 1;
-    if (this.frames > 50 && this.ema > 21 && this.dpr > Q.minDpr) {
-      this.dpr = Math.max(Q.minDpr, this.dpr - .25); this.frames = 0; this.ema = 16;
-      this.resize();
-    }
+    if (this.frames > 45 && this.ema > 21 && this.level < LEVELS.length - 1) { this.setLevel(this.level + 1); this.onLevel?.(this.level); }
   }
+  setLevel(n) {
+    const L = LEVELS[n]; this.level = n; this.half = !!L.half;
+    this.frames = 0; this.ema = 16;
+    this.dpr = Math.max(Math.min(this.baseDpr, .8), this.baseDpr * L.dpr);
+    this.fire.rate = L.rate; this.fire.smokeOn = L.smoke;
+    this.showBlocks(); this.resize();
+  }
+  // 並びは手前から奥へ流れるので、奥の区画だけを隠す
+  showBlocks() { const n = LEVELS[this.level].blocks, near = 26; for (const b of this.blocks) b.visible = b.position.z > near - 18 * (n + 1); }
 
   setSerpent() { this.serpent.dispose(); this.serpent = new Serpent(); this.scene.add(this.serpent.root); }
 

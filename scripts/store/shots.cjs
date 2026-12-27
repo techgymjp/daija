@@ -6,7 +6,7 @@ const [, , lang = 'ja', part = '0'] = process.argv, OUT = path.join(__dirname, '
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const p = await (await b.newContext({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true, locale: lang })).newPage();
   await p.addInitScript(() => {
-    localStorage.setItem('daija.taught', '9'); localStorage.setItem('daija.goal', '0'); localStorage.setItem('daija.duelLevel', '3');
+    localStorage.setItem('daija.taught', '10'); localStorage.setItem('daija.goal', '0'); localStorage.setItem('daija.duelLevel', '3');
     const raf = requestAnimationFrame.bind(window); let kept = null;
     window.requestAnimationFrame = (f) => (window.HOLD ? (kept = f, 0) : raf(f));
     window.GO = () => { window.HOLD = false; if (kept) raf(kept); kept = null; };

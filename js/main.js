@@ -1,4 +1,4 @@
-import { TUNE as T, RUN, KINDS, STREETS, KAMASE, setRun, setDuel, tuneOf, DUEL, HEAT, GOALS, REDO, GAME_URL, isTouch } from './config.js';
+import { TUNE as T, RUN, KINDS, STREETS, KAMASE, setRun, setDuel, tuneOf, DUEL, HEAT, SLOW, GOALS, REDO, GAME_URL, isTouch } from './config.js';
 import { LANGS, detectLang } from './i18n.js';
 import { Neck, Jaw, beatSeconds } from './physics.js';
 import { travelled, litBy, sections, slopeAt, windAt } from './street.js';
@@ -83,6 +83,7 @@ let ending = 0, flame = 0, creakAt = 0, prevVel = 0, cancelPicture = null, blob 
 const dir = {};
 let act = 'run', actAt = 0, touchAt = 0, twinAt = 0, jaw = null, luck = 1, bow = 0;
 let scroll = 0, prevPush = 0, cueAt = 0;
+let prevScroll = 0;
 const hideLamps = () => { stage.rowG.visible = stage.lampM.visible = stage.capM.visible = false; };
 let duel = null, foe = null, foeFlame = 0, foeTwin = 0;
 let heat = new Heat(), newBest = false;
@@ -95,6 +96,7 @@ function startRun() {
   cancelPicture?.(); cancelPicture = null; blob = null;
   goal = RUN.seed ? GOALS[2] : goalNow(); coached = ''; $('coach').classList.remove('on'); $('say').className = '';      // 今夜の通りは、全員同じ目標
   redos = 0; setPause(false); $('redo').hidden = true;
+  practice = !RUN.seed && taught < 3; assist = !RUN.seed && taught < SLOW.until; stay = 0; slow = 1; slowLeft = SLOW.seconds; treat = 0; $('learn').classList.toggle('teach', practice); showDone();
   now = 0; runTime = -1.1; ending = 0; act = 'run'; litN = 0; twinAt = 0; jaw = null; luck = 1; bow = 0; stage.closeTarget = 0; stage.people.root.visible = false; $('cap').classList.remove('on'); $('hint').classList.remove('press'); lastBlast = -9; pointer = null; held = false; keys = 0;
   neck.reset(); stage.fire.reset(); stage.resetStreet(); scroll = 0; stage.rowG.visible = stage.lampM.visible = stage.capM.visible = true; stage.viewTarget = 1;
   $('hint').classList.remove('off');
@@ -121,21 +123,41 @@ function release() {
   const breath = Math.min(1, .35 + .65 * (now - lastBlast) / T.breathSeconds);
   const power = neck.firePower() * (.6 + .4 * breath);
   lastBlast = now;
-  const h = duel ? {} : heat.release(neck.lunge); big = h.big ? HEAT.big : null;
+  const seen = assist && performance.now() - goldAt < (practice ? 380 : 220);      // 慣れるまでは、金色を見て離せば成功
+  const h = duel ? {} : heat.release(seen ? Math.max(neck.lunge, HEAT.good[RUN.kind]) : neck.lunge); big = h.big ? HEAT.big : null;
   if (!duel) {
     const s = S(); showHeat(h); stage.crowd.base = heat.level * .3;
     if (h.big) { sound.play('big', .9); sound.play('cheer', .85, 1.05, sound.time(.3)); }
     else if (h.up) sound.play('cheer', .1 + .3 * heat.level, 1 + Math.random() * .12, sound.time(.35));
-    if (h.up) { say(h.big ? s.bigFire : s.now, h.big ? 'big' : 'good'); if (taught < 3) store.set('taught', ++taught); }
+    if (h.up) { say(h.big ? s.bigFire : s.now, h.big ? 'big' : 'good'); if (taught < SLOW.until) { store.set('taught', ++taught); showDone(); if (practice) treat = now + .5; if (taught >= SLOW.until) assist = false; } }
     else { const out = neck.headVel * Math.sin(neck.head); say(out > 0 ? (neck.lunge > out * 1.02 ? s.late : s.early) : Math.abs(neck.head) > .5 ? s.late : s.early, 'miss'); }
     if (h.down) { stage.crowd.goal = 0; sound.play('creak', .25, .7); }
   }
-  blow(power * (duel ? 1 : heat.boost) * (big ? big.power : 1), breath);
+  blow((seen ? Math.max(power, 13) : power) * (duel ? 1 : heat.boost) * (big ? big.power : 1), breath);
   twinAt = T.twin ? now + T.twin : 0;
   if (navigator.vibrate) navigator.vibrate(Math.round(12 + power));
 }
 let big = null;
 // ── 目標と、離す合図 ──
+// 初めての人の練習。3回うまく離すまで時間を進めず、金色の間だけ動きをゆっくりにする
+let practice = false, assist = false, slow = 1, slowLeft = 0, treat = 0, stay = 0, goldAt = -1e4;
+function showDone() { [...$('done').children].forEach((x, i) => x.classList.toggle('on', i < taught)); }
+function teach(gold) {
+  const n = !held ? 0 : gold ? 2 : 1; [...$('learn').querySelectorAll('li')].forEach((x, i) => x.classList.toggle('on', i === n));
+  const e = $('say');
+  if (gold && held) { goldAt = performance.now(); if (!e.classList.contains('go')) { e.textContent = S().letgo; e.className = 'go'; if (navigator.vibrate) navigator.vibrate(20); } e.style.transform = `translate(${head2.x}px,${head2.y - 112}px)`; }
+  else if (e.classList.contains('go')) e.className = '';
+}
+// 練習でうまく離せたら、火の向かう側の提灯を1つともす
+function treatLamp() {
+  const side = Math.sign(neck.head) || 1, l = stage.street.lamps.filter((q) => !q.lit && q.z - scroll < 16).sort((a, b) => (Math.abs(a.x - side * 3) + (a.z - scroll) * .6) - (Math.abs(b.x - side * 3) + (b.z - scroll) * .6))[0];
+  if (l) { l.lit = true; l.at = now; lampLit(l, 0); }
+}
+function lampLit(l, slope, hits = 1) {
+  litN++; showLamps(); if (litN === goal) { say(S().cleared, 'big'); sound.play('big', .7); sound.play('cheer', .7); stage.crowd.cheer(1, 0); }
+  sound.lamp(hits, l.x * .1);
+  stage.fire.burst(now, { x: l.x, y: l.y + slope * (l.z - scroll), z: l.z - scroll });
+}
 let goal = 0, taught = +store.get('taught') || 0, head2 = null, coached = '';
 const goalNow = () => GOALS[Math.min(GOALS.length - 1, Math.max(0, Math.floor(+store.get('goal') || 0)))];
 function showLamps() {
@@ -155,7 +177,9 @@ function cue() {
     r.style.transform = `translate(${head2.x}px,${head2.y}px)`; r.classList.toggle('gold', gold);
     r.lastElementChild.style.strokeDasharray = `${gold ? 100 : Math.min(100, 100 * neck.lunge / (need * HEAT.cue))} 100`;
   }
-  const s = S(), early = act === 'run' && runTime < 2.2;
+  if (practice && taught >= 3 && now > lastBlast + .8) { practice = false; stay = now + 2.4; $('learn').classList.remove('teach'); $('hint').classList.add('off'); }
+  if (assist) teach(r.classList.contains('gold') && held); if (practice && !held && now > lastBlast + 1) $('hint').classList.remove('off');
+  const s = S(), early = act === 'run' && (practice ? false : stay ? now < stay : runTime < 2.2);
   coach(duel || act !== 'run' ? '' : early ? s.goal.replace('{n}', goal) : taught >= 3 ? '' : held ? s.coach : lastBlast < 0 ? (isTouch ? s.t1 : s.p1) : s.coach);
 }
 function showHeat(h = {}) {
@@ -467,7 +491,10 @@ function frame(ms) {
   if (stage.half && !skip && raw < 24) { skip = true; last -= raw; return; }
   skip = false;
   if (raw < 250) stage.adapt(raw);
-  const dt = Math.min(raw / 1000, .05);
+  // 練習では、離し時を見のがさないよう、金色の間をゆっくりにする
+  const gold = assist && held && screen === 'play' && $('ring').classList.contains('gold') && $('ring').classList.contains('on');
+  slowLeft = gold ? slowLeft - raw / 1000 : Math.min(SLOW.seconds, slowLeft + raw / 1000); slow += ((gold && slowLeft > 0 ? practice ? SLOW.speed : SLOW.after : 1) - slow) * .4;
+  const dt = Math.min(raw / 1000, .05) * slow;
 
   let tgt = null;
   if (screen === 'title' || screen === 'select' || screen === 'tonight' || screen === 'duel') { demo += dt; tgt = Math.sin(demo * Math.PI / beatSeconds() * .5) * .75; }
@@ -491,7 +518,8 @@ function frame(ms) {
   if (screen === 'play') {
     if (duel) { /* 上で済み */ }
     else if (act === 'run') {
-      runTime += dt;
+      runTime = practice ? Math.min(SLOW.wait, runTime + dt) : runTime + dt;
+      if (treat && now >= treat) { treat = 0; treatLamp(); }
       $('timeBar').style.transform = `scaleX(${Math.max(0, 1 - Math.max(0, runTime) / T.playSeconds)})`;
       const sc = sections(); sound.part = runTime < sc.mid ? 0 : runTime < sc.plaza ? 1 : 2;
       scroll = travelled(runTime);
@@ -499,11 +527,7 @@ function frame(ms) {
     } else if (act === 'wait') { if (now > actAt) startBite(); }
     else if (act === 'bite') bite(dt);
     else { bow *= Math.exp(-dt * 3); if (now > ending) { finish(); return; } }
-    if (!duel) litBy(stage.street.lamps, stage.fire.blasts, now, scroll, stage.camera.position, (l, b) => {
-      litN++; showLamps(); if (litN === goal) { say(S().cleared, 'big'); sound.play('big', .7); sound.play('cheer', .7); stage.crowd.cheer(1, 0); }
-      sound.lamp(b.hits, l.x * .1);
-      stage.fire.burst(now, { x: l.x, y: l.y + slope * (l.z - scroll), z: l.z - scroll });
-    }, slope);
+    if (!duel) litBy(stage.street.lamps, stage.fire.blasts, now, scroll, stage.camera.position, (l, b) => lampLit(l, slope, b.hits), slope);
     // 勢いがいちばん乗った瞬間に、拍子木が鳴る。見なくても離す時が分かる
     const push = Math.max(0, neck.headVel * Math.sin(neck.head));
     if (held && (!duel || duel.can(0)) && push < prevPush && prevPush > 1.3 && now > cueAt) { cueAt = now + .4; sound.play('ka', Math.min(.75, prevPush * .22), .72); }
@@ -526,14 +550,15 @@ function frame(ms) {
   stage.fire.scroll = scroll; stage.moveStreet(scroll, now, ending ? 1 : 0, slope, wind);
   sp.glow(flame, gentle);
   stage.glow.value = lit * (gentle ? .25 : 1) + .3 * litCount() / stage.street.lamps.length;
-  stage.fireLight.intensity = lit * 170 * k; stage.fireLight.color.setHex(flameAt === sp.mouth ? 0xff8a3a : 0x4a9cff);
-  stage.fireLight.position.copy(flameAt); stage.fireLight.position.y += 1.6; stage.fireLight.position.z += 1;
+  stage.fireLight.intensity = lit * 105 * k; stage.fireLight.color.setHex(flameAt === sp.mouth ? 0xff8a3a : 0x4a9cff);
+  stage.fireLight.position.copy(flameAt); stage.fireLight.position.y += 2; stage.fireLight.position.z += 2;
   const u = stage.fire.u;
   stage.streetU.uFire.value.copy(sp.mouth); u.uSlope.value = slope;
   u.uTime.value = now; u.uScroll.value = scroll; u.uGain.value = gentle ? .5 : 1; u.uLit.value = lit * k;
   stage.place(dt, sp.mouth.x, lit);
   if (screen === 'play') cue();
   if (ending) stage.crowd.cheer(1, 0);
+  stage.movePullers(dt, now, scroll !== prevScroll); prevScroll = scroll;
   stage.moveCrowd(dt, now, scroll, lit * k, flameAt, flameAt === sp.mouth ? 0xff8f3a : 0x4a9cff);
   stage.render();
 }

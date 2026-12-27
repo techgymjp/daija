@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
+import { isTouch } from './config.js';
 
 // 色を塗った部品を1つの形にまとめる。描画の回数を減らすため
 export class Paint {
@@ -73,14 +74,8 @@ export function fin(w, h, bend = 0.4) {
   s.moveTo(-w / 2, 0);
   s.quadraticCurveTo(-w * 0.55, h * 0.55, bend * w, h);
   s.quadraticCurveTo(w * 0.15, h * 0.55, w / 2, 0);
-  const g = new THREE.ShapeGeometry(s, 5), back = g.clone();
-  const I = back.index.array; for (let i = 0; i < I.length; i += 3) [I[i], I[i + 1]] = [I[i + 1], I[i]];
-  const N = back.attributes.normal; for (let i = 0; i < N.count; i++) N.setZ(i, -1);
-  back.translate(0, 0, -0.012);
-  const p = new Paint().add(g, 0xffffff).add(back, 0xffffff), out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(p.pos, 3));
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(p.nor, 3));
-  return out;
+  const g = new THREE.ShapeGeometry(s, 5); g.deleteAttribute('uv');
+  return g;                                   // 裏も見えるので、材質は DoubleSide にする
 }
 
 export function canvasTexture(w, h, draw, repeat) {
@@ -89,6 +84,81 @@ export function canvasTexture(w, h, draw, repeat) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 2;
+  t.anisotropy = isTouch ? 2 : 4;
   return t;
+}
+
+// 手仕事の質感のもと。赤=和紙の繊維、緑=大きなむらと汚れ、青=木目
+let DET = null;
+function detail() {
+  if (DET) return DET;
+  const n = 256, c = document.createElement('canvas'); c.width = c.height = n;
+  const g = c.getContext('2d'), I = g.createImageData(n, n), D = I.data;
+  let sd = 97; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  // 端がつながる、なめらかなむら
+  const noise = (kx, ky) => {
+    const v = Array.from({ length: kx * ky }, rnd), e = (t) => t * t * (3 - 2 * t);
+    return (x, y) => {
+      const u = x / n * kx, w = y / n * ky, a = Math.floor(u), b = Math.floor(w), p = e(u - a), q = e(w - b), V = (i, j) => v[(j % ky) * kx + i % kx];
+      return (V(a, b) * (1 - p) + V(a + 1, b) * p) * (1 - q) + (V(a, b + 1) * (1 - p) + V(a + 1, b + 1) * p) * q;
+    };
+  };
+  const n1 = noise(5, 5), n2 = noise(13, 13), n3 = noise(41, 41), w1 = noise(3, 38), w2 = noise(6, 110), f = new Float32Array(n * n);
+  for (let k = 0; k < 900; k++) {            // 繊維を1本ずつ置く
+    let x = rnd() * n, y = rnd() * n, a = rnd() * 7; const l = 10 + rnd() * 34, h = (rnd() - .42) * .55;
+    for (let t = 0; t < l; t++) { f[((y | 0) & 255) * n + ((x | 0) & 255)] += h; x += Math.cos(a) + n; y += Math.sin(a) + n; x %= n; y %= n; a += (rnd() - .5) * .3; }
+  }
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const k = y * n + x;
+    D[k * 4] = 255 * Math.max(0, Math.min(1, .5 + f[k] * .5 + (n3(x, y) - .5) * .5 + (rnd() - .5) * .12));
+    D[k * 4 + 1] = 255 * (n1(x, y) * .6 + n2(x, y) * .4);
+    D[k * 4 + 2] = 255 * (w1(x, y) * .45 + w2(x, y) * .45 + rnd() * .1);
+    D[k * 4 + 3] = 255;
+  }
+  g.putImageData(I, 0, 0);
+  DET = new THREE.CanvasTexture(c); DET.wrapS = DET.wrapT = THREE.RepeatWrapping; 
+  return DET;
+}
+
+// 材質に、手仕事のむら、凹凸、つやの違いを足す。gold: 金色の所だけ金物の照りにする。relief: 絵の明るい所を盛り上げる高さ
+export function aged(mat, { scale = .8, amt = .5, bump = .02, wood = 0, gold = 0, relief = 0 } = {}) {
+  const N = (x) => (+x).toFixed(4);
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uDet = { value: detail() };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vO; uniform sampler2D uDet;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 dT = texture2D(uDet, vec2(dot(vO, vec3(.8, .12, .59)), dot(vO, vec3(-.2, .93, .3))) * ${N(scale)}).rgb;
+        float dH = ${wood ? `mix(dT.r, texture2D(uDet, vec2((vO.x + vO.z) * .22, vO.y + vO.x * .19 + vO.z * .07) * ${N(scale)}).b, ${N(wood)})` : 'dT.r'};
+        float dG = ${N(gold)} * step(.4, diffuseColor.r) * step(diffuseColor.b, diffuseColor.r * .2) * step(diffuseColor.r * .3, diffuseColor.g);
+        float dR = ${relief ? 'dot(diffuseColor.rgb, vec3(.3, .55, .15))' : '0.'};
+        diffuseColor.rgb *= 1. + ${N(amt)} * ((dH - .5) * 1.3 + (dT.g - .55) * 1.5);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(mix(roughnessFactor + (dT.g - .5) * .35, .3 + dT.g * .2, dG), .05, 1.);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, .75, dG);')
+      .replace('#include <normal_fragment_maps>', !bump && !relief ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
+        { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float de = dot(px, r1);
+          float hT = dH * ${N(bump)} + sqrt(dR) * ${N(relief)}; normal = normalize(abs(de) * normal - sign(de) * (dFdx(hT) * r1 + dFdy(hT) * r2)); }`);
+  };
+  mat.customProgramCacheKey = () => `aged${[scale, amt, bump, wood, gold, relief]}`;
+  return mat;
+}
+
+// 提灯の紙。ひごの影としわを付け、縁へ向かうほど紙が重なって暗くする。ribs: ひごの細かさ
+export function lampPaper(mat, ribs) {
+  const N = (x) => (+x).toFixed(3);
+  mat.onBeforeCompile = (q) => {
+    q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO; varying vec2 vF;').replace('#include <project_vertex>', `#include <project_vertex>
+      vO = position; vec3 nn = normal;
+      #ifdef USE_INSTANCING
+        nn = mat3(instanceMatrix) * nn;
+      #endif
+      vF = normalize(mat3(modelViewMatrix) * nn).xy;`);
+    q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vO; varying vec2 vF;').replace('#include <color_fragment>', `#include <color_fragment>
+      float e = dot(vF, vF);
+      float rib = smoothstep(.0, .3, abs(fract(vO.y * ${N(ribs)}) - .5)), wr = sin(vF.x * 23. + sin(vO.y * 31.) * 1.3) * sin(vF.x * 9. + vO.y * 17.);
+      diffuseColor.rgb *= (1.1 - .62 * e * e) * (.74 + .26 * rib) * (1. + .07 * wr);
+      diffuseColor.rgb += vec3(.4, .27, .08) * diffuseColor.r * diffuseColor.r * max(0., 1. - e * 2.4);`);
+  };
+  mat.customProgramCacheKey = () => `lamp${ribs}`;
+  return mat;
 }

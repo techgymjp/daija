@@ -78,6 +78,10 @@ export const GOALS = [20, 25, 29, 32, 34, 36, 37, 38];
 // 広告を最後まで見ると、もう一度かませられる。ご利益が under 以下のときに、1回の巡行で max 回まで出す
 export const REDO = { under: 3, max: 3, seconds: 7 };
 
+// ── 初めての人の練習 ──
+// speed: 金色の間の動きの速さ、after: 練習のあと、until 回うまく離せるまでの速さ、seconds: ゆっくりにする長さの上限、wait: 練習の間、通りを止めておく時刻（秒）
+export const SLOW = { speed: .22, after: .45, until: 10, seconds: 1.6, wait: 1.2 };
+
 // ── 沿道の盛り上がり ──
 export const HEAT = {
   good: [1.45, 1.5, 2.2, 1.5],   // 🔥が増える、離した瞬間の勢い [青, 赤, 白, 金]。いちばん乗ったときの約45%

@@ -15,6 +15,8 @@
 - 文言（20言語）は `js/i18n.js`。題名を変えたら `assets/title-*.woff2` に入っている文字も確認する
 - 素材の出どころは `CREDITS.md`
 - 1回ごとの目標（提灯の数）は `js/config.js` の `GOALS`、離す合図が光る早さは `HEAT.cue`
+- 初めての人は、3回うまく離すまで練習になる。通りと時間は止まり、金色の間は動きがゆっくりになる（`SLOW`）。慣れたかどうかは `localStorage` の `daija.taught`（うまく離せた回数）。もう一度試すときは、これを消す
+- 質感（和紙の繊維、木目、塗りのむら、凹凸）は `js/build.js` の `aged`、町家の絵は `js/town.js`、かませの人物は `js/people.js`、山車を曳く人は `js/crowd.js` の `Pullers`。画像ファイルは使わず、すべてその場で描いている
 
 ## Android アプリ
 

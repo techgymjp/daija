@@ -176,8 +176,18 @@ dialog{margin-bottom:max(14px,calc(var(--banner-h) + 8px));max-height:calc(100dv
 #say{position:absolute;left:0;top:0;width:12em;margin:-1em 0 0 -6em;text-align:center;font-weight:800;font-size:1.35rem;text-shadow:0 0 5px #000,0 2px 6px #000;opacity:0;pointer-events:none}
 #say.on{animation:say 1s ease-out}#say.good{color:#ffe07a}#say.big{color:#ffb14a;font-size:1.9rem}#say.miss{color:#c9d3ea}
 @keyframes say{0%{opacity:0;translate:0 10px}15%,70%{opacity:1;translate:0 0}100%{opacity:0;translate:0 -14px}}
-#coach{position:absolute;inset-inline:16px;bottom:calc(13% + 84px);margin:auto;width:fit-content;max-width:22em;text-align:center;font-weight:700;font-size:1.15rem;line-height:1.5;background:#090a18e0;border-radius:8px;padding:10px 18px;opacity:0;transition:opacity .3s;text-wrap:balance}
+#learn{position:absolute;inset-inline:12px;bottom:calc(13% + 84px);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+#coach{margin:0;width:fit-content;max-width:22em;text-align:center;font-weight:700;font-size:1.15rem;line-height:1.5;background:#090a18e0;border-radius:8px;padding:10px 18px;opacity:0;transition:opacity .3s;text-wrap:balance}
 #coach.on{opacity:1}
+/* 初めての人の練習。今やることだけを光らせる */
+#learn ol,#done{display:none;list-style:none;margin:0;padding:0}
+#learn.teach ol{display:flex;gap:10px}
+#learn.teach{bottom:14px;gap:10px}#learn.teach~#hint{bottom:212px}
+#learn li{width:86px;height:72px;border-radius:8px;background:#090a18e0;border:2px solid #ffffff2e;opacity:.5;transition:opacity .2s,transform .2s;display:grid;place-items:center}
+#learn li svg{width:72px;height:60px;overflow:visible}#learn li.on{opacity:1;border-color:#ffd24a;transform:scale(1.12)}
+#learn .ln{fill:none;stroke:#ffd24a;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}#learn .gd{fill:none;stroke:#ffd24a;stroke-width:7}
+#learn.teach #done{display:flex;gap:8px}#done i{width:14px;height:14px;border-radius:50%;border:2px solid #ffd24a;background:#0008}#done i.on{background:#ffd24a}
+#say.go{animation:none;opacity:1;color:#ffe07a;font-size:2.3rem}
 #play.duel #lamps{display:none}
 #goal{color:var(--gold);font-weight:700;font-size:1.05rem;text-align:center}#goal.miss{color:#cfc3ac;font-weight:600}
-@media (max-height:480px){#result #goal{grid-column:2}#picture{grid-row:1/5}#coach{bottom:20px;font-size:1rem}}
+@media (max-height:480px){#result #goal{grid-column:2}#picture{grid-row:1/5}#learn{bottom:20px}#coach{font-size:1rem}}

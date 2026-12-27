@@ -71,6 +71,15 @@ export const KAMASE = {
   tooFast: 0.92,        // これより速いと、曳き手が口を支えて止める
 };
 
+// ── 沿道の盛り上がり ──
+export const HEAT = {
+  good: [1.45, 1.5, 2.2, 1.5],   // 🔥が増える、離した瞬間の勢い [青, 赤, 白, 金]。いちばん乗ったときの約45%
+  weak: 0.55,           // これに満たない割合なら、途切れる
+  every: 5,             // いくつごとに大きな火になるか
+  boost: 0.012,         // 1つ続くごとに火が強まる割合（10まで）
+  big: { power: 1.18, spread: 2.1, seconds: 1.45, reach: 1.7 },
+};
+
 // ── 競演 ──
 export const DUEL = {
   rounds: 6,            // それぞれが火を吹く回数
@@ -95,12 +104,12 @@ export const isTouch = typeof matchMedia !== 'undefined' &&
   !matchMedia('(hover: hover) and (pointer: fine)').matches;
 
 // 端末ごとの重さ。スマホは描く量を減らす
-// 動きが重いとき、上から順に段を下げる。dpr: 細かさ、rate: 火の粒の量、blocks: 見える町並みの長さ
+// 動きが重いとき、上から順に段を下げる。dpr: 細かさ、rate: 火の粒の量、blocks: 見える町並みの長さ、near: 観客を細かく描く距離
 export const LEVELS = [
-  { dpr: 1, rate: 1, blocks: 9, smoke: true },
-  { dpr: .78, rate: .8, blocks: 9, smoke: true },
-  { dpr: .62, rate: .55, blocks: 4, smoke: false },
-  { dpr: .5, rate: .4, blocks: 3, smoke: false, half: true },   // half: 1秒30コマに落として、一定に保つ
+  { dpr: 1, rate: 1, blocks: 9, smoke: true, near: 17 },
+  { dpr: .78, rate: .8, blocks: 9, smoke: true, near: 14 },
+  { dpr: .62, rate: .55, blocks: 4, smoke: false, near: 10 },
+  { dpr: .5, rate: .4, blocks: 3, smoke: false, near: 7, half: true },   // half: 1秒30コマに落として、一定に保つ
 ];
 
 export const QUALITY = isTouch

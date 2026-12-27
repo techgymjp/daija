@@ -89,7 +89,7 @@ export function litBy(lamps, blasts, now, scroll, cam, onLit, slope = 0) {
         if (t < 0 || t > 1.9) continue;
         P0.x = s[0]; P0.y = s[1]; V0.x = s[2] * .94; V0.y = s[3] * .94;
         flight(P0, V0, t, p, s[5]);
-        const r = (T.lampReach + t * .08) * k, dx = p.x - lx, dy = p.y - ly;
+        const r = (T.lampReach + t * .08) * k * (B.reach || 1), dx = p.x - lx, dy = p.y - ly;
         if (dx * dx + dy * dy < r * r) { l.lit = true; l.at = now; B.hits = (B.hits || 0) + 1; onLit(l, B); break search; }
       }
     }

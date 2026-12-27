@@ -167,9 +167,9 @@ export class Fire {
   on(who) { return !!this.now[who]; }
 
   // who: 0=自分、1=競演の相手。tune: その大蛇の値
-  start(time, power, breath, who = 0, tune = T) {
+  start(time, power, breath, who = 0, tune = T, big = null) {
     const b = this.now[who] = {
-      who, spread: tune.fireSpread, t0: time, power, scroll: this.scroll, seconds: tune.fireSeconds * (0.55 + 0.45 * breath) * (0.75 + power / 45),
+      who, spread: tune.fireSpread * (big ? big.spread : 1), reach: big ? big.reach : 1, rich: big ? 1.7 : 1, t0: time, power, scroll: this.scroll, seconds: tune.fireSeconds * (0.55 + 0.45 * breath) * (0.75 + power / 45) * (big ? big.seconds : 1),
       samples: [], trailAcc: 0.5, flameAcc: 0, sparkAcc: 0, smokeAcc: 1, sampleAcc: 1,
     };
     this.blasts.push(b);
@@ -189,11 +189,11 @@ export class Fire {
     b.sampleAcc += dt * 60;
     if (b.sampleAcc >= 1) { b.sampleAcc -= 1; b.samples.push([mouth.x, mouth.y, vx, vy, time, this.force]); }
 
-    b.trailAcc += dt * Q.perBlast * Math.max(this.rate, this.trailMin) / b.seconds;
+    b.trailAcc += dt * Q.perBlast * Math.max(this.rate, this.trailMin) * b.rich / b.seconds;
     while (b.trailAcc >= 1) { b.trailAcc -= 1; this.addTrail(time, mouth, vx, vy, vz); }
     b.flameAcc += dt * Q.flameRate * this.rate;
     while (b.flameAcc >= 1) { b.flameAcc -= 1; this.addPoint(this.flames, time, mouth, vx, vy, vz, 1.2, .92, .35 + Math.random() * .55); }
-    b.sparkAcc += dt * Q.sparkRate * this.rate;
+    b.sparkAcc += dt * Q.sparkRate * this.rate * b.rich;
     while (b.sparkAcc >= 1) { b.sparkAcc -= 1; this.addPoint(this.sparks, time, mouth, vx, vy, vz, 1.9, 1, .6 + Math.random() * 1.3); }
     b.smokeAcc += this.smokeOn ? dt * Q.smoke / 5 : 0;
     while (b.smokeAcc >= 1) { b.smokeAcc -= 1; this.addPoint(this.smoke, time, mouth, vx * .3, vy * .3, 0, 3, 1, 3 + Math.random() * 2); }

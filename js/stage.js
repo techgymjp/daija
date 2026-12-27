@@ -5,6 +5,7 @@ import { Paint, canvasTexture } from './build.js';
 import { Serpent } from './serpent.js';
 import { Fire } from './fire.js';
 import { People } from './people.js';
+import { Crowd } from './crowd.js';
 import { NX, NY } from './duel.js';
 
 const FOV = 40;
@@ -94,6 +95,7 @@ export class Stage {
 
     this.tilt = new THREE.Group(); this.scene.add(this.tilt); this.tilt.add(ground);
     this.streetU = { uWind: { value: 0 }, uTime: { value: 0 }, uGlow: this.glow, uFire: { value: new THREE.Vector3() }, uLit: { value: 0 } };
+    this.crowd = new Crowd(); this.tilt.add(this.crowd.group);
     this.setStreet();
   }
 
@@ -108,8 +110,6 @@ export class Stage {
     // 両側の町家と、沿道の人。同じ区画をくり返して並べる。火は人の頭のはるか上を通る
     const p = new Paint(), win = new Paint(), box = new THREE.BoxGeometry(1, 1, 1), quad = new THREE.PlaneGeometry(1, 1);
     const roof = new THREE.CylinderGeometry(.01, .72, 1, 4, 1); roof.rotateY(Math.PI / 4);
-    const body = new THREE.CylinderGeometry(.13, .27, 1, 6, 1, true), headB = new THREE.SphereGeometry(.17, 6, 4);
-    const cloth = [0x2a3350, 0x4a2630, 0x3a3a48, 0x23404a, 0x54402c];
     const wall = { shop: 0x2b2130, river: 0x24263a, hill: 0x2a2a3c, wind: 0x2c2436, mine: 0x2a231f }[id];
     const beam = (a, b, r, c) => { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(); p.add(box, c, { m: new THREE.Matrix4().compose(A.addScaledVector(d, .5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(r, l, r)) }); };
     const flags = { pos: [], col: [], pole: [] };
@@ -144,11 +144,6 @@ export class Stage {
             for (const [a, b] of V) { flags.pos.push(a, b, zz); flags.col.push(c.r, c.g, c.b); flags.pole.push(px); }
           }
         }
-      }
-      for (let k = 0; k < 6; k++) {
-        const x = s * (6.0 + rnd() * .7), zz = z - 2.6 + k * 1.0 + rnd() * .4, t = 1.0 + rnd() * .5;
-        p.add(body, cloth[Math.floor(rnd() * 5)], { p: [x, t / 2, zz], s: [1, t, 1] });
-        p.add(headB, 0xc59878, { p: [x, t + .1, zz] });
       }
     }
     // 炭鉱の町の、古い木のやぐら（架空の形）
@@ -355,6 +350,12 @@ export class Stage {
       V1.set(headX * .05, ty, 0).lerp(S1.set(.1, asp < 1 ? 3.25 : 2.55, L.z), k); c.lookAt(V1);
     }
     this.haloU.uScale.value = this.fire.u.uScale.value = this.h * this.dpr / (2 * tan);
+  }
+
+  // 観客。通りの傾きに合わせて立ち、火の色を浴びる
+  moveCrowd(dt, now, scroll, glow, at, color) {
+    const u = this.crowd.u; u.uGlow.value = glow; u.uFire.value.copy(at); u.uFireCol.value.setHex(color); u.uLit.value = this.streetU.uLit.value;
+    const L = LEVELS[this.level]; this.crowd.update(dt, now, scroll, this.camera, Math.tan(FOV * Math.PI / 360), -(isTouch ? L.near : L.near * 1.5), 26 - 18 * Math.min(L.blocks, this.blocks.length));
   }
 
   render() { this.renderer.render(this.scene, this.camera); }

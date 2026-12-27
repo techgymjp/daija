@@ -142,3 +142,14 @@ input[role=switch]:checked{background:var(--red)}input[role=switch]:checked::aft
 #gift canvas{width:46px;height:46px;display:block}#gift b{display:block;font-size:.95rem}#gift small{color:var(--gold);font-size:.84rem;text-decoration:underline;text-underline-offset:3px}
 @media (min-aspect-ratio:1/1){#eave{align-items:center;justify-content:flex-start;padding-inline:max(3vw,14px)}#eave .panel{width:min(340px,44vw)}#tray{grid-template-columns:repeat(5,1fr)}}
 @media (max-height:480px){#eaveCap{font-size:.72rem;margin:2px 0 5px;line-height:1.35}#eave .panel{padding:8px 10px}#tray{grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:6px}#eave nav button{min-height:40px}#gift{min-height:40px;padding-block:2px}#gift canvas{width:34px;height:34px}}
+
+/* 沿道の盛り上がり */
+#heat{position:absolute;inset-inline:0;top:calc(max(18px,env(safe-area-inset-top)) + 10px);display:flex;flex-direction:column;align-items:center;gap:2px;opacity:0;transition:opacity .4s}
+#heat.on{opacity:1}#heat span{display:flex;gap:7px}
+#heat i{width:13px;height:18px;border-radius:50% 50% 50% 50%/68% 68% 34% 34%;background:#ffffff22;transition:background .3s,box-shadow .3s}
+#heat i.on{background:linear-gradient(#ffd879,#ff7a2a 65%,#d8341c);box-shadow:0 0 10px #ff7a30aa}
+#heat.next i:last-child{background:#ff9a4066;box-shadow:0 0 0 2px #ffd879}
+#heat b{font-size:1.5rem;color:#ffe2a0;text-shadow:0 0 14px #ff6a1a,0 1px 4px #000;font-variant-numeric:tabular-nums}
+#heat.pop b{animation:heat .35s ease-out}#heat.big b{animation:heat .7s ease-out;font-size:2.3rem}@keyframes heat{0%{transform:scale(1.7)}100%{transform:none}}
+#play.duel #heat{display:none}
+#streak{font-size:1rem;white-space:nowrap}#streak b{color:var(--gold);font-size:1.15rem;font-variant-numeric:tabular-nums}#streak i{font-style:normal;color:#ffe27c;margin-inline-start:4px}

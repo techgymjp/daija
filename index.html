@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="manifest.webmanifest"><!-- @web-only -->
 <link rel="preload" href="assets/title-ja.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <link rel="modulepreload" href="vendor/three.module.min.js">
@@ -96,13 +96,25 @@
   </div>
   <p id="turn" data-t="turn" aria-live="polite"></p>
   <div id="heat" aria-hidden="true"><span><i></i><i></i><i></i><i></i><i></i></span><b></b></div>
+  <p id="lamps" dir="ltr" aria-hidden="true">🏮 <b></b><span></span></p>
+  <svg id="ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" pathLength="100"/><circle cx="60" cy="60" r="54" pathLength="100"/></svg>
+  <p id="say" aria-live="polite"></p>
+  <p id="coach" aria-live="polite"></p>
   <p id="cap" data-t="cap"></p>
+  <div id="redo" role="dialog" hidden><p data-t="redoAsk"></p><button id="redoGo" class="main" data-t="watch"></button><button id="redoNo" class="text" data-t="pass"></button><div class="time"><i id="redoBar"></i></div></div>
   <div id="hint" aria-hidden="true"><svg viewBox="0 0 48 48" width="60" height="60"><path d="M19 27V11a4 4 0 0 1 8 0v12l9 2a5 5 0 0 1 4 6l-2 9a6 6 0 0 1-6 5H23a7 7 0 0 1-6-3l-7-11a3.6 3.6 0 0 1 5.600-4.500z" fill="#f6e8c8" stroke="#1a0d12" stroke-width="2" stroke-linejoin="round"/></svg></div>
+</section>
+
+<section id="pause" class="screen" role="dialog" hidden>
+  <h2 data-t="paused"></h2>
+  <button id="resume" class="main" data-t="resume"></button>
+  <button id="quit" class="second" data-t="home"></button>
 </section>
 
 <section id="result" class="screen" hidden>
   <div id="duelScore" hidden><h2 id="verdict"></h2><p dir="ltr"><b class="me"></b><span>–</span><b class="foe"></b></p></div>
-  <h2 id="runScore"><span data-t="result"></span> <span id="lampScore"><svg viewBox="0 0 24 32" width="18" height="24" aria-hidden="true"><path d="M8 3h8M8 29h8" stroke="#f6e8c8" stroke-width="3"/><ellipse cx="12" cy="16" rx="10" ry="11" fill="#ff6a30"/><path d="M3 12h18M2 16h20M3 20h18" stroke="#b5300f" stroke-width="1.2"/></svg><bdi id="count" dir="ltr"></bdi></span> <span id="luckScore"><span data-t="luck"></span><b id="luck" role="img"></b></span> <span id="streak" dir="ltr">🔥 <b></b><i>★</i></span></h2>
+  <h2 id="runScore"><span data-t="result"></span> <span id="lampScore"><svg viewBox="0 0 24 32" width="18" height="24" aria-hidden="true"><path d="M8 3h8M8 29h8" stroke="#f6e8c8" stroke-width="3"/><ellipse cx="12" cy="16" rx="10" ry="11" fill="#ff6a30"/><path d="M3 12h18M2 16h20M3 20h18" stroke="#b5300f" stroke-width="1.2"/></svg><bdi id="count" dir="ltr"></bdi></span> <span id="luckScore"><span data-t="luck"></span><b id="luck" role="img"></b> <small id="redone" hidden></small></span> <span id="streak" dir="ltr">🔥 <b></b><i>★</i></span></h2>
+  <p id="goal" hidden></p>
   <canvas id="picture" role="img"></canvas>
   <button id="gift" hidden><span id="giftIcon"></span><span><b id="giftName"></b><small data-t="hang"></small></span></button>
   <p id="nextIn" hidden><span data-t="next"></span> <bdi id="nextTime" dir="ltr"></bdi></p>
@@ -139,6 +151,7 @@
   <label class="row"><span data-t="lang"></span><select id="lang"></select></label>
   <label class="row"><span data-t="sound"></span><input id="sound" type="checkbox" role="switch"></label>
   <label class="row"><span data-t="gentle"></span><input id="gentle" type="checkbox" role="switch"></label>
+  <p id="appInfo" hidden><a id="privacy" target="_blank" rel="noopener" data-t="privacy"></a><button id="adset" class="text" data-t="adset" hidden></button><span id="version" dir="ltr"></span></p>
   <button class="second closeDlg" data-t="close"></button>
 </dialog>
 <div id="toast" role="status"></div>

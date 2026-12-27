@@ -71,9 +71,17 @@ export const KAMASE = {
   tooFast: 0.92,        // これより速いと、曳き手が口を支えて止める
 };
 
+// ── 1回ごとの目標（ともす提灯の数）。達成すると次へ進む。全部で38個 ──
+export const GOALS = [20, 25, 29, 32, 34, 36, 37, 38];
+
+// ── かませのやり直し（アプリだけ）──
+// 広告を最後まで見ると、もう一度かませられる。ご利益が under 以下のときに、1回の巡行で max 回まで出す
+export const REDO = { under: 3, max: 3, seconds: 7 };
+
 // ── 沿道の盛り上がり ──
 export const HEAT = {
   good: [1.45, 1.5, 2.2, 1.5],   // 🔥が増える、離した瞬間の勢い [青, 赤, 白, 金]。いちばん乗ったときの約45%
+  cue: 0.6,             // 輪が金色に光る割合。見てから離すまでの0.2秒ほどを見込んで、早めに光らせる
   weak: 0.55,           // これに満たない割合なら、途切れる
   every: 5,             // いくつごとに大きな火になるか
   boost: 0.012,         // 1つ続くごとに火が強まる割合（10まで）
@@ -94,11 +102,7 @@ export const DUEL = {
 };
 
 const fixed = {}, BASE = { ...TUNE };
-if (typeof location !== 'undefined') {
-  for (const [k, v] of new URLSearchParams(location.search)) {
-    if (k in TUNE && v !== '' && Number.isFinite(+v)) TUNE[k] = fixed[k] = +v;
-  }
-}
+if (typeof location !== 'undefined') for (const [k, v] of new URLSearchParams(location.search)) if (k in TUNE && v !== '' && Number.isFinite(+v)) TUNE[k] = fixed[k] = +v;   // @web-only
 
 export const isTouch = typeof matchMedia !== 'undefined' &&
   !matchMedia('(hover: hover) and (pointer: fine)').matches;
@@ -121,7 +125,8 @@ export const QUALITY = isTouch
 // 選んだ大蛇の値に切り替える。URL で指定した値はいつも優先する
 
 export const RUN = { kind: 0, street: 0, seed: 0, reach: TUNE.reach };
-const testing = typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug');
+let testing = false;
+if (typeof location !== 'undefined') testing = new URLSearchParams(location.search).has('debug');   // @web-only
 // seed: 今夜の通りの日付。0 なら、いつもの並び。今夜の通りでは全員の条件をそろえるため、URL の指定は使わない
 export function setDuel(kind) { setRun(kind, 0); Object.assign(TUNE, tuneOf(kind), fixed); RUN.reach = TUNE.reach; }
 export function setRun(kind, street, seed = 0) {

@@ -153,3 +153,31 @@ input[role=switch]:checked{background:var(--red)}input[role=switch]:checked::aft
 #heat.pop b{animation:heat .35s ease-out}#heat.big b{animation:heat .7s ease-out;font-size:2.3rem}@keyframes heat{0%{transform:scale(1.7)}100%{transform:none}}
 #play.duel #heat{display:none}
 #streak{font-size:1rem;white-space:nowrap}#streak b{color:var(--gold);font-size:1.15rem;font-variant-numeric:tabular-nums}#streak i{font-style:normal;color:#ffe27c;margin-inline-start:4px}
+
+/* アプリ（一時停止、広告）。--banner-h は、バナーを出している間の高さ */
+:root{--banner-h:0px}
+#title,#pause,#result{padding-bottom:calc(max(24px,env(safe-area-inset-bottom)) + var(--banner-h))}
+#picture{max-height:calc(100dvh - 250px - var(--banner-h))}
+dialog{margin-bottom:max(14px,calc(var(--banner-h) + 8px));max-height:calc(100dvh - 28px - var(--banner-h))}
+#pause{background:#05060fd9;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+#pause h2{font-size:1.5rem;margin-bottom:10px}#pause button{width:min(300px,78vw)}
+#redo{position:absolute;inset-inline:20px;bottom:max(28px,env(safe-area-inset-bottom));margin:auto;max-width:360px;pointer-events:auto;background:#0b0c1ef2;border-radius:12px;padding:16px 16px 12px;box-shadow:0 0 0 1px #f6e8c822,0 10px 50px #000a;display:flex;flex-direction:column;align-items:stretch;gap:8px;text-align:center}
+#redo p{font-weight:700;font-size:1.1rem}#redo .time{width:100%;margin-top:2px}
+#redone{color:#cfc3ac;font-size:.86rem;white-space:nowrap}
+#appInfo{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;margin-top:14px;font-size:.88rem;color:#bfb6a6}#appInfo a{color:inherit;padding:12px 0;text-underline-offset:4px}#appInfo .text{padding:10px 0}
+
+/* 目標と、離す合図 */
+#lamps{position:absolute;inset-inline-start:14px;top:calc(max(18px,env(safe-area-inset-top)) + 6px);font-size:1.05rem;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #000;color:#cfc3ac}
+#lamps b{font-size:1.5rem;color:#fff6dc}#lamps.done b,#lamps.done span{color:var(--gold)}
+#ring{position:absolute;left:0;top:0;width:132px;height:132px;margin:-66px 0 0 -66px;opacity:0;transition:opacity .15s;will-change:transform}
+#ring.on{opacity:1}#ring circle{fill:none;stroke:#ffffff30;stroke-width:4;transform:rotate(-90deg);transform-origin:center}
+#ring circle+circle{stroke:#ff8a3c;stroke-width:7;stroke-linecap:round;stroke-dasharray:0 100}
+#ring.gold circle{stroke:#ffd24a;stroke-width:10}
+#say{position:absolute;left:0;top:0;width:12em;margin:-1em 0 0 -6em;text-align:center;font-weight:800;font-size:1.35rem;text-shadow:0 0 5px #000,0 2px 6px #000;opacity:0;pointer-events:none}
+#say.on{animation:say 1s ease-out}#say.good{color:#ffe07a}#say.big{color:#ffb14a;font-size:1.9rem}#say.miss{color:#c9d3ea}
+@keyframes say{0%{opacity:0;translate:0 10px}15%,70%{opacity:1;translate:0 0}100%{opacity:0;translate:0 -14px}}
+#coach{position:absolute;inset-inline:16px;bottom:calc(13% + 84px);margin:auto;width:fit-content;max-width:22em;text-align:center;font-weight:700;font-size:1.15rem;line-height:1.5;background:#090a18e0;border-radius:8px;padding:10px 18px;opacity:0;transition:opacity .3s;text-wrap:balance}
+#coach.on{opacity:1}
+#play.duel #lamps{display:none}
+#goal{color:var(--gold);font-weight:700;font-size:1.05rem;text-align:center}#goal.miss{color:#cfc3ac;font-weight:600}
+@media (max-height:480px){#result #goal{grid-column:2}#picture{grid-row:1/5}#coach{bottom:20px;font-size:1rem}}

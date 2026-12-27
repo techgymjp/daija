@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- ホーム画面に出る名前。ほかの言語は values-<言語>/strings.xml -->
+    <string name="app_name">Fire Serpent</string>
+    <string name="title_activity_main">Fire Serpent</string>
+    <string name="package_name">jp.techgym.daija</string>
+    <string name="custom_url_scheme">jp.techgym.daija</string>
+    <!-- AdMob のアプリ ID。今は Google のテスト用。本番の ID が決まったら差し替える -->
+    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
+</resources>

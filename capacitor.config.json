@@ -1,0 +1,8 @@
+{
+  "appId": "jp.techgym.daija",
+  "appName": "火を吹く大蛇",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#05060f"
+  }
+}

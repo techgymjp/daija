@@ -192,3 +192,5 @@ dialog{margin-bottom:max(14px,calc(var(--banner-h) + 8px));max-height:calc(100dv
 #goal{color:var(--gold);font-weight:700;font-size:1.05rem;text-align:center}#goal.miss{color:#cfc3ac;font-weight:600}
 @media (max-height:480px){#result #goal{grid-column:2}#picture{grid-row:1/5}#learn{bottom:20px}#coach{font-size:1rem}}
 @media (max-height:480px){#cap{top:22px;inset-inline:122px;padding:6px 12px;font-size:.84rem;line-height:1.5}}
+:lang(ur){--body:"Noto Naskh Arabic","Noto Sans Arabic","Geeza Pro","Segoe UI",Tahoma,system-ui,sans-serif}
+:lang(ur) .said,:lang(ur) #gift b,:lang(ur) #gift small{line-height:1.7}

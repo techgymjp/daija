@@ -15,12 +15,12 @@ function strokes(blasts, end) {
     if (!b.samples.length) continue;
     const f = depth(end - b.scroll);
     for (let i = 0; i < per; i++) {
-      const [x, y, vx, vy] = b.samples[Math.min(b.samples.length - 1, Math.floor(i / per * b.samples.length))];
+      const [x, y, vx, vy, , F] = b.samples[Math.min(b.samples.length - 1, Math.floor(i / per * b.samples.length))];
       const r = (Math.random() + Math.random() - 1) * T.fireSpread * 1.7, g = .78 + Math.random() * .3;
       const c = Math.cos(r) * g, s = Math.sin(r) * g, v = { x: vx * c - vy * s, y: vx * s + vy * c, z: 0 };
       const life = 2.3 * (.6 + Math.min(.4, Math.hypot(vx, vy) / 45)) * (.85 + Math.random() * .3);
       const pts = [];
-      for (let k = 0; k <= 30; k++) { flight({ x, y, z: 0 }, v, life * k / 30, a); pts.push([VX + (a.x - VX) * f, VY + (a.y - VY) * f]); }
+      for (let k = 0; k <= 30; k++) { flight({ x, y, z: 0 }, v, life * k / 30, a, F); pts.push([VX + (a.x - VX) * f, VY + (a.y - VY) * f]); }
       pts.f = f; out.push(pts);
     }
   }

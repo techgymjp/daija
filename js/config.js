@@ -40,12 +40,41 @@ export const TUNE = {
   fireGravity: 3.2,     // 火が垂れる強さ
   upCenter: 1.32,       // 正面を向いたときの火の仰角（ラジアン）
   upSide: 1.08,         // 横を向いたときの火の仰角。人のいる高さへは決して向けない
+  curl: 0,              // 火が内側へ巻く強さ
+  twin: 0,              // 続けて出る2つめの火までの時間（秒）。0なら1つだけ
+  neckLength: 4.5,      // 首の長さ
   breathSeconds: 1.5,   // 続けて吹いたとき、息が戻るまでの時間（秒）
 };
 
+// ── 大蛇の種類。上の値から変える所だけを書く ──
+export const KINDS = [
+  { id: 'blue', tune: { headLag: 11, fireSpread: 0.09, lampReach: 0.46 } },
+  { id: 'red', tune: { reach: 0.24, damping: 0.055, airDrag: 0.1, headLag: 7.5, fireBase: 6, fireLunge: 4.7, fireSeconds: 0.72, fireSpread: 0.13, lampReach: 0.4 } },
+  { id: 'white', tune: { headLag: 6.2, headDamping: 0.4, neckLength: 5.3, fireSpread: 0.055, fireLunge: 4.6, curl: 6, lampReach: 0.34 } },
+  { id: 'gold', tune: { fireSeconds: 0.42, twin: 0.32, fireLunge: 4.4, headLag: 10, fireSpread: 0.12, lampReach: 0.6 } },
+];
+// ── 通りの種類。slope: 坂の傾き、wind: 横風の強さ ──
+export const STREETS = [
+  { id: 'shop' },
+  { id: 'river' },
+  { id: 'hill', slope: 0.07 },
+  { id: 'wind', wind: 3 },
+  { id: 'mine' },
+];
+// ── かませ ──
+export const KAMASE = {
+  seconds: 11,          // 触れないまま待つ長さ
+  push: 0.95,           // 押さえている間、口が閉じる勢い
+  brake: 1.15,          // 離したあとの減り方
+  reopen: 0.12,         // 離したあと、少しずつ開く力
+  best: 0.36,           // いちばん元気に泣く、触れる速さ
+  tooFast: 0.92,        // これより速いと、曳き手が口を支えて止める
+};
+
+const fixed = {};
 if (typeof location !== 'undefined') {
   for (const [k, v] of new URLSearchParams(location.search)) {
-    if (k in TUNE && v !== '' && Number.isFinite(+v)) TUNE[k] = +v;
+    if (k in TUNE && v !== '' && Number.isFinite(+v)) TUNE[k] = fixed[k] = +v;
   }
 }
 
@@ -58,3 +87,11 @@ export const QUALITY = isTouch
       perBlast: 15, sparkRate: 230, flameRate: 110, stars: 140 }
   : { dpr: 2, minDpr: 1, aa: true, sparks: 1600, flames: 520, smoke: 36, filaments: 1100, seg: 26,
       perBlast: 28, sparkRate: 520, flameRate: 170, stars: 420 };
+
+// 選んだ大蛇の値に切り替える。URL で指定した値はいつも優先する
+const BASE = { ...TUNE };
+export const RUN = { kind: 0, street: 0, reach: TUNE.reach };
+export function setRun(kind, street) {
+  Object.assign(TUNE, BASE, KINDS[kind].tune, fixed);
+  Object.assign(RUN, { kind, street, reach: TUNE.reach });
+}

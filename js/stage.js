@@ -1,9 +1,10 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { QUALITY as Q, TUNE as T, isTouch } from './config.js';
+import { QUALITY as Q, TUNE as T, RUN, STREETS, isTouch } from './config.js';
 import { makeStreet } from './street.js';
 import { Paint, canvasTexture } from './build.js';
 import { Serpent } from './serpent.js';
 import { Fire } from './fire.js';
+import { People } from './people.js';
 
 const FOV = 40;
 
@@ -27,6 +28,7 @@ export class Stage {
     this.buildSky(); this.buildTown();
     this.serpent = new Serpent(); this.scene.add(this.serpent.root);
     this.fire = new Fire(this.scene);
+    this.people = new People(this.scene); this.close = 0; this.closeTarget = 0;
     this.resize();
   }
 
@@ -69,7 +71,7 @@ export class Stage {
       }
     }, true);
         const ground = new THREE.Mesh(new THREE.PlaneGeometry(150, 190), new THREE.MeshLambertMaterial({ map: stone }));
-    ground.rotation.x = -Math.PI / 2; ground.position.z = -60; this.scene.add(ground);
+    ground.rotation.x = -Math.PI / 2; ground.position.z = -60;
     // 山車の足もとの影と、にじむ明かり
     const pool = canvasTexture(128, 128, (g) => {
       const a = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -88,38 +90,118 @@ export class Stage {
     for (let i = 0; i < 13; i++) far.add(new THREE.ConeGeometry(1, 1, 5), 0x080a18, { p: [(i - 6) * 17 + rnd() * 8, 4, -118], s: [18 + rnd() * 9, 13 + rnd() * 12, 2] });
     this.scene.add(far.mesh(new THREE.MeshBasicMaterial({ vertexColors: true })));
 
-    // 通りの両側の町家と、沿道の人。同じ区画をくり返して並べる。火は人の頭のはるか上を通る
+    this.tilt = new THREE.Group(); this.scene.add(this.tilt); this.tilt.add(ground);
+    this.streetU = { uWind: { value: 0 }, uTime: { value: 0 }, uGlow: this.glow, uFire: { value: new THREE.Vector3() }, uLit: { value: 0 } };
+    this.setStreet();
+  }
+
+  // 通りを作り直す。前の通りは片づける
+  setStreet() {
+    if (this.town) { this.town.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); o.dispose?.(); }); this.town.removeFromParent(); this.flat.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); o.dispose?.(); }); this.flat.removeFromParent(); }
+    this.town = new THREE.Group(); this.tilt.add(this.town);        // 坂と一緒に傾くもの
+    this.flat = new THREE.Group(); this.scene.add(this.flat);
+    const id = STREETS[RUN.street].id;
+    let sd = 11 + RUN.street * 77; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+
+    // 両側の町家と、沿道の人。同じ区画をくり返して並べる。火は人の頭のはるか上を通る
     const p = new Paint(), win = new Paint(), box = new THREE.BoxGeometry(1, 1, 1), quad = new THREE.PlaneGeometry(1, 1);
     const roof = new THREE.CylinderGeometry(.01, .72, 1, 4, 1); roof.rotateY(Math.PI / 4);
     const body = new THREE.CylinderGeometry(.13, .27, 1, 6, 1, true), headB = new THREE.SphereGeometry(.17, 6, 4);
     const cloth = [0x2a3350, 0x4a2630, 0x3a3a48, 0x23404a, 0x54402c];
+    const wall = { shop: 0x2b2130, river: 0x24263a, hill: 0x2a2a3c, wind: 0x2c2436, mine: 0x2a231f }[id];
+    const beam = (a, b, r, c) => { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(); p.add(box, c, { m: new THREE.Matrix4().compose(A.addScaledVector(d, .5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(r, l, r)) }); };
+    const flags = { pos: [], col: [], pole: [] };
     for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
-      const z = i * 6 + 3, h = 2.7 + rnd() * 1.4, X = s * 9.6;
-      p.add(box, 0x2b2130, { p: [X, h / 2, z], s: [4, h, 5.5] });
-      p.add(roof, 0x15172a, { p: [X, h + .65, z], s: [5.1, 1.3, 6.3] });
-      p.add(box, 0x1d1f36, { p: [s * 7.3, h * .62, z], r: [0, 0, s * -.3], s: [1.1, .1, 5.6] });
-      for (let k = 0; k < 3; k++) {
-        const c = [0xd07a2c, 0x9a5522, 0x4a2a1c][Math.floor(rnd() * 3)];
-        win.add(quad, c, { p: [s * 7.57, h * .3 + .12, z + (k - 1) * 1.7], r: [0, -s * Math.PI / 2, 0], s: [1.25, h * .36, 1] });
-        win.add(quad, 0x7a4420, { p: [X + (k - 1) * .9, h * .7, z + 2.77], s: [.6, .5, 1] });
+      const z = i * 6 + 3, water = id === 'river' && s > 0;
+      const h = id === 'mine' ? 2.2 : 2.7 + rnd() * 1.4 + (id === 'hill' ? .9 : 0), X = s * 9.6;
+      if (water) {
+        // 川べりの柵と、向こう岸の家並み
+        p.add(box, 0x3a3640, { p: [7.3, .25, z], s: [.5, .5, 6] });
+        for (let k = 0; k < 3; k++) p.add(box, 0x7a2a20, { p: [7.3, .9, z - 2 + k * 2], s: [.12, .9, .12] });
+        p.add(box, 0x7a2a20, { p: [7.3, 1.3, z], s: [.1, .1, 6] });
+        const w = 2.5 + rnd() * 2, hh = 2 + rnd() * 2;
+        p.add(box, 0x0e1020, { p: [36, hh / 2, z], s: [w, hh, 5] }); p.add(roof, 0x0a0b18, { p: [36, hh + .5, z], s: [w * 1.2, 1.1, 5.6] });
+        for (let k = 0; k < 2; k++) win.add(quad, 0x9a5a24, { p: [36 - w / 2 - .02, hh * .45, z - 1.2 + k * 2.4], r: [0, -Math.PI / 2, 0], s: [.9, .7, 1] });
+      } else {
+        p.add(box, wall, { p: [X, h / 2, z], s: [4, h, 5.5] });
+        p.add(roof, id === 'mine' ? 0x1c1a20 : 0x15172a, { p: [X, h + .65, z], s: [5.1, 1.3, 6.3] });
+        p.add(box, 0x1d1f36, { p: [s * 7.3, h * .62, z], r: [0, 0, s * -.3], s: [1.1, .1, 5.6] });
+        if (id === 'hill') p.add(box, 0x34343e, { p: [s * 7.45, .35, z], s: [.5, .7, 5.9] });
+        for (let k = 0; k < 3; k++) {
+          const c = [0xd07a2c, 0x9a5522, 0x4a2a1c][Math.floor(rnd() * 3)];
+          win.add(quad, c, { p: [s * 7.57, h * .3 + .12, z + (k - 1) * 1.7], r: [0, -s * Math.PI / 2, 0], s: [1.25, h * .36, 1] });
+          win.add(quad, 0x7a4420, { p: [X + (k - 1) * .9, h * .7, z + 2.77], s: [.6, .5, 1] });
+        }
+        if (id === 'shop') for (let k = 0; k < 4; k++) p.add(box, [0x23406e, 0x6e2a24][i % 2], { p: [s * 7.0, h * .52, z - 1.5 + k], s: [.05, .7, .86] });   // のれん
+        if (id === 'wind') for (const zz of [z - 1.5, z + 1.5]) {
+          // のぼり。風の向きへなびく
+          const px = s * 6.95, c = new THREE.Color([0xc23a24, 0xe6d8b4, 0x2f5f9a][Math.floor(rnd() * 3)]);
+          p.add(box, 0x6a5a38, { p: [px, 2.6, zz], s: [.09, 5.2, .09] });
+          for (let r = 0; r < 5; r++) for (let q = 0; q < 2; q++) {
+            const y0 = 5 - r * .62, x0 = q * .5, V = [[x0, y0], [x0 + .5, y0], [x0, y0 - .62], [x0 + .5, y0], [x0 + .5, y0 - .62], [x0, y0 - .62]];
+            for (const [a, b] of V) { flags.pos.push(a, b, zz); flags.col.push(c.r, c.g, c.b); flags.pole.push(px); }
+          }
+        }
       }
       for (let k = 0; k < 6; k++) {
-        const x = s * (6.0 + rnd() * .9), zz = z - 2.6 + k * 1.0 + rnd() * .4, t = 1.0 + rnd() * .5;
+        const x = s * (6.0 + rnd() * .7), zz = z - 2.6 + k * 1.0 + rnd() * .4, t = 1.0 + rnd() * .5;
         p.add(body, cloth[Math.floor(rnd() * 5)], { p: [x, t / 2, zz], s: [1, t, 1] });
         p.add(headB, 0xc59878, { p: [x, t + .1, zz] });
       }
     }
+    // 炭鉱の町の、古い木のやぐら（架空の形）
+    if (id === 'mine') for (const s of [-1, 1]) {
+      const z = s > 0 ? 5 : 14, x = s * 8.4, H = 16, c = 0x4a3a30, w = 1.5;
+      for (const a of [-1, 1]) for (const b of [-1, 1]) beam([x + a * w, 0, z + b * w], [x + a * .6, H, z + b * .6], .24, c);
+      for (let k = 0; k < 5; k++) {
+        const f = (q) => w + (.6 - w) * q / 5, y0 = k * H / 5, y1 = y0 + H / 5, m = k % 2 ? 1 : -1;
+        for (const b of [-1, 1]) { beam([x - f(k) * m, y0, z + b * f(k)], [x + f(k + 1) * m, y1, z + b * f(k + 1)], .13, c); beam([x - f(k + 1), y1, z + b * f(k + 1)], [x + f(k + 1), y1, z + b * f(k + 1)], .16, c); }
+      }
+      p.add(new THREE.TorusGeometry(1.25, .1, 5, 18), 0x5a4a40, { p: [x, H + 1, z] });
+      for (let k = 0; k < 3; k++) p.add(box, 0x5a4a40, { p: [x, H + 1, z], r: [0, 0, k * Math.PI / 3], s: [2.4, .08, .08] });
+      win.add(quad, 0xd07a2c, { p: [x, H - .6, z + 1.0], s: [.7, .5, 1] });
+    }
     const wallM = new THREE.MeshLambertMaterial({ vertexColors: true }), winM = new THREE.MeshBasicMaterial({ vertexColors: true });
-    const A = p.mesh(wallM), W = win.mesh(winM);
-    this.blocks = Array.from({ length: isTouch ? 5 : 7 }, () => { const g = new THREE.Group(); g.add(new THREE.Mesh(A.geometry, wallM), new THREE.Mesh(W.geometry, winM)); this.scene.add(g); return g; });
+    const parts = [p.mesh(wallM), win.mesh(winM)];
+    if (flags.pos.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(flags.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(flags.col, 3)); g.setAttribute('aPole', new THREE.Float32BufferAttribute(flags.pole, 1));
+      parts.push(new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: this.streetU,
+        vertexShader: 'attribute vec3 color; attribute float aPole; uniform float uWind, uTime; varying vec3 c; void main(){ vec3 p = position; float w = clamp(uWind / 2.5, -1., 1.); float x = p.x; p.z += sin(uTime * 6. + p.y * 1.5 + position.z) * .16 * x; p.y -= x * .25 * (1. - abs(w)); p.x = aPole + x * (abs(w) < .12 ? .12 : w) + sin(uTime * 7. + p.y * 2.) * .05 * x; c = color * (.34 + .1 * sin(uTime * 6. + p.y * 3. + x * 4.)); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }',
+        fragmentShader: 'varying vec3 c; void main(){ gl_FragColor = vec4(c, 1.); }' })));
+    }
+    this.blocks = Array.from({ length: isTouch ? 5 : 7 }, () => { const g = new THREE.Group(); for (const m of parts) { const k = new THREE.Mesh(m.geometry, m.material); k.frustumCulled = false; g.add(k); } this.town.add(g); return g; });
+    if (id === 'river') this.buildWater();
     this.buildLamps();
     this.moveStreet(0, 0, 0);
+  }
+
+  // 川。火と提灯の光が、さざ波に映る
+  buildWater() {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(80, 200), new THREE.ShaderMaterial({
+      uniforms: this.streetU,
+      vertexShader: 'varying vec3 w; void main(){ vec4 q = modelMatrix * vec4(position, 1.); w = q.xyz; gl_Position = projectionMatrix * viewMatrix * q; }',
+      fragmentShader: /* glsl */`
+        varying vec3 w; uniform float uTime, uGlow, uLit; uniform vec3 uFire;
+        void main(){
+          float r = sin(w.z * 2.1 + uTime * 1.3 + sin(w.x * .7) * 1.6) * sin(w.x * .9 - uTime * .7 + w.z * .35);
+          float s = smoothstep(.15, .95, r);
+          vec3 c = vec3(.016, .024, .055) + vec3(.03, .045, .09) * s;
+          vec2 a = w.xz / max(1., 30. - w.z) - uFire.xz / 30.;
+          float near = exp(-length(w.xz - uFire.xz) * .055);
+          c += vec3(1., .42, .12) * uGlow * near * (.16 + 1.1 * s);
+          c += vec3(.85, .28, .08) * uLit * exp(-(w.x - 7.) * .1) * (.05 + .6 * s);
+          float far = smoothstep(26., 33., w.x);
+          c += vec3(.5, .24, .08) * far * s * step(.4, sin(w.z * 1.05)) * .5;
+          gl_FragColor = vec4(c, 1.);
+        }` }));
+    m.rotation.x = -Math.PI / 2; m.position.set(47.6, .06, -60); this.flat.add(m);
   }
 
   // 提灯。無地で、紋や文字は入れない
   buildLamps() {
     const { rows, lamps } = this.street = makeStreet(), g = this.rowG = new THREE.Group();
-    this.scene.add(g);
+    this.town.add(g);
     const p = new Paint(), rope = [], pole = new THREE.CylinderGeometry(.09, .13, 1, 6);
     for (const r of rows) {
       const top = Math.max(...r.hang.map((h) => h[1])) + 1.5;
@@ -143,7 +225,7 @@ export class Stage {
     this.lampM = new THREE.InstancedMesh(lg, new THREE.MeshBasicMaterial({ vertexColors: true }), n);
     this.capM = new THREE.InstancedMesh((() => { const c = new Paint(), cy = new THREE.CylinderGeometry(.26, .26, .12, 10); c.add(cy, 0x1a1216, { p: [0, .55, 0] }).add(cy, 0x1a1216, { p: [0, -.55, 0] }); return c.mesh(null).geometry; })(), new THREE.MeshBasicMaterial({ vertexColors: true }), n);
     this.lampM.frustumCulled = this.capM.frustumCulled = false;
-    this.scene.add(this.lampM, this.capM);
+    this.flat.add(this.lampM, this.capM);
     // ともった灯りのにじみ
     const h = this.haloG = new THREE.BufferGeometry();
     h.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
@@ -154,13 +236,16 @@ export class Stage {
       vertexShader: 'attribute float aLit; uniform float uScale; varying float v; void main(){ v = aLit; vec4 m = modelViewMatrix * vec4(position,1.); gl_Position = aLit > 0. ? projectionMatrix * m : vec4(2.,2.,2.,1.); gl_PointSize = min(3.6 * uScale / -m.z, 220.); }',
       fragmentShader: 'varying float v; void main(){ float d = length(gl_PointCoord - .5) * 2.; float a = max(0., 1. - d); gl_FragColor = vec4(vec3(1.,.42,.14) * a * a * .62 * v, 1.); }',
     }));
-    halo.frustumCulled = false; halo.renderOrder = 3; this.scene.add(halo);
+    halo.frustumCulled = false; halo.renderOrder = 3; this.flat.add(halo);
   }
 
   resetStreet() { for (const l of this.street.lamps) { l.lit = false; l.at = 0; } }
 
   // 進んだ距離に合わせて、通りを奥へ流す。cheer: 終わりに提灯が一斉に揺れる強さ
-  moveStreet(scroll, now, cheer) {
+  moveStreet(scroll, now, cheer, slope = 0, wind = 0) {
+    this.tilt.rotation.x = -Math.atan(slope);
+    const lit = this.street.lamps.filter((l) => l.lit).length / this.street.lamps.length;
+    this.streetU.uWind.value = wind; this.streetU.uTime.value = now; this.streetU.uLit.value = lit;
     const L = 18, span = L * this.blocks.length;
     this.blocks.forEach((b, i) => { b.position.z = ((i * L - scroll) % span + span) % span - span + 26; });
     this.stone.offset.y = -(scroll * 60 / 190) % 1;
@@ -171,9 +256,9 @@ export class Stage {
       const show = Math.max(0, Math.min(1, (15 - z) / 4));
       const near = z < T.lampAhead && z > -T.lampBehind;
       const pop = l.lit ? 1 + .55 * Math.exp(-age * 5) * Math.cos(age * 16) : 1;
-      const sw = Math.sin(now * 1.7 + i * 1.3) * .05 + (l.lit ? Math.sin(age * 7) * .4 * Math.exp(-age * 1.6) + Math.sin(now * 6 + i * .7) * .3 * cheer : 0);
+      const sw = wind * .1 + Math.sin(now * 1.7 + i * 1.3) * .05 + (l.lit ? Math.sin(age * 7) * .4 * Math.exp(-age * 1.6) + Math.sin(now * 6 + i * .7) * .3 * cheer : 0);
       E1.set(0, 0, sw); Q1.setFromEuler(E1); S1.setScalar(Math.max(.001, show * pop * 1.15));
-      V1.set(l.x + Math.sin(sw) * .6, l.y, z);
+      V1.set(l.x + Math.sin(sw) * .6, l.y + slope * z, z);
       M1.compose(V1, Q1, S1);
       this.lampM.setMatrixAt(i, M1); this.capM.setMatrixAt(i, M1);
       if (l.lit) C1.setRGB(1.25, .2 + .7 * Math.exp(-age * 2.5), .035 + .4 * Math.exp(-age * 3));
@@ -203,6 +288,8 @@ export class Stage {
     }
   }
 
+  setSerpent() { this.serpent.dispose(); this.serpent = new Serpent(); this.scene.add(this.serpent.root); }
+
   place(dt, headX, fire) {
     const e = 1 - Math.exp(-dt * 2.6), tan = Math.tan(FOV * Math.PI / 360), asp = this.w / this.h;
     this.view += (this.viewTarget - this.view) * e;
@@ -217,6 +304,14 @@ export class Stage {
     const c = this.camera;
     c.position.set(headX * .12, 3.4 + v * .6, d);
     c.lookAt(headX * .05, ty, 0);
+    // かませ：赤ちゃんの顔が見える所まで寄る
+    this.close += (this.closeTarget - this.close) * (1 - Math.exp(-dt * 2.4));
+    if (this.close > .001) {
+      const k = this.close * this.close * (3 - 2 * this.close), L = this.serpent.lips;
+      const dc = Math.max(4.6 / asp, 5.6) / 2 / tan + 5.4;
+      c.position.lerp(V1.set(.55, 3.5, dc), k);
+      V1.set(headX * .05, ty, 0).lerp(S1.set(.1, asp < 1 ? 3.25 : 2.55, L.z), k); c.lookAt(V1);
+    }
     this.haloU.uScale.value = this.fire.u.uScale.value = this.h * this.dpr / (2 * tan);
   }
 

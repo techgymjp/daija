@@ -1,7 +1,7 @@
-import { TUNE as T, GAME_URL, isTouch } from './config.js';
+import { TUNE as T, RUN, KINDS, STREETS, KAMASE, setRun, GAME_URL, isTouch } from './config.js';
 import { LANGS, detectLang } from './i18n.js';
-import { Neck, beatSeconds } from './physics.js';
-import { travelled, litBy, sections } from './street.js';
+import { Neck, Jaw, beatSeconds } from './physics.js';
+import { travelled, litBy, sections, slopeAt, windAt } from './street.js';
 import { Sound } from './audio.js';
 import { makePicture } from './picture.js';
 
@@ -10,6 +10,26 @@ const store = {
   get(k) { try { return localStorage.getItem('daija.' + k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('daija.' + k, v); } catch { /* 保存できなくても遊べる */ } },
 };
+
+// ── 大蛇と通り ──
+const pickOf = (k, n) => { const v = +store.get(k); return v >= 0 && v < n ? Math.floor(v) : 0; };
+setRun(pickOf('kind', KINDS.length), pickOf('street', STREETS.length));
+function tellChoice() {
+  const s = LANGS[lang];
+  for (const [box, txt, n, names, about] of [['kinds', 'kindText', RUN.kind, s.k, s.kd], ['roads', 'roadText', RUN.street, s.r, s.rd]]) {
+    [...$(box).children].forEach((b, i) => { b.setAttribute('aria-checked', i === n); b.setAttribute('aria-label', `${names[i]}: ${about[i]}`); });
+    const b = document.createElement('b'), t = document.createElement('span');
+    b.textContent = names[n]; t.textContent = about[n]; $(txt).replaceChildren(b, t);
+  }
+}
+function choose(kind, street) {
+  const k = kind !== RUN.kind, r = street !== RUN.street;
+  if (!k && !r) return;
+  setRun(kind, street); store.set('kind', kind); store.set('street', street); tellChoice();
+  if (k) stage.setSerpent();
+  stage.setStreet(); hideLamps();
+  sound.unlock(); sound.play('ka', .4, 1.2);
+}
 
 // ── 言語と設定 ──
 let lang = LANGS[store.get('lang')] ? store.get('lang') : detectLang();
@@ -25,6 +45,7 @@ function applyLang() {
   $('k1').textContent = isTouch ? s.t1 : s.p1;
   $('k3').textContent = isTouch ? s.t3 : s.p3;
   $('picture').setAttribute('aria-label', s.result);
+  tellChoice();
   const t = $('titleText'); t.className = s.stack ? 'stack' : ''; t.textContent = s.stack ? '' : s.title;
   if (s.stack) { t.setAttribute('aria-label', s.title); s.stack.forEach((x) => { const e = document.createElement('span'); e.textContent = x; t.append(e); }); } else t.removeAttribute('aria-label');
 }
@@ -39,7 +60,7 @@ applyLang();
 let screen = 'load';
 function show(name) {
   screen = name; document.body.dataset.screen = name;
-  for (const id of ['title', 'play', 'result']) $(id).hidden = id !== name;
+  for (const id of ['title', 'select', 'play', 'result']) $(id).hidden = id !== name;
 }
 
 // ── 遊び ──
@@ -47,6 +68,7 @@ const neck = new Neck();
 let stage, now = 0, runTime = 0, pointer = null, target = 0, keys = 0, held = false, lastBlast = -9;
 let ending = 0, flame = 0, creakAt = 0, prevVel = 0, cancelPicture = null, blob = null;
 const dir = {};
+let act = 'run', actAt = 0, touchAt = 0, twinAt = 0, jaw = null, luck = 1, bow = 0;
 let scroll = 0, prevPush = 0, cueAt = 0;
 const hideLamps = () => { stage.rowG.visible = stage.lampM.visible = stage.capM.visible = false; };
 const litCount = () => stage.street.lamps.filter((l) => l.lit).length;
@@ -54,7 +76,7 @@ const litCount = () => stage.street.lamps.filter((l) => l.lit).length;
 function startRun() {
   sound.unlock();
   cancelPicture?.(); cancelPicture = null; blob = null;
-  now = 0; runTime = -1.1; ending = 0; lastBlast = -9; pointer = null; held = false; keys = 0;
+  now = 0; runTime = -1.1; ending = 0; act = 'run'; twinAt = 0; jaw = null; luck = 1; bow = 0; stage.closeTarget = 0; stage.people.root.visible = false; $('cap').classList.remove('on'); $('hint').classList.remove('press'); lastBlast = -9; pointer = null; held = false; keys = 0;
   neck.reset(); stage.fire.reset(); stage.resetStreet(); scroll = 0; stage.rowG.visible = stage.lampM.visible = stage.capM.visible = true; stage.viewTarget = 1;
   $('hint').classList.remove('off');
   sound.stopDrum(); sound.startDrum(.5); sound.startMusic(.42, .5);
@@ -72,18 +94,53 @@ function setTarget(x) {
 function release() {
   if (!held) return;
   held = false; pointer = null;
-  if (screen !== 'play' || ending || runTime < 0) return;
+  if (screen !== 'play' || act !== 'run' || runTime < 0) return;
   const breath = Math.min(1, .35 + .65 * (now - lastBlast) / T.breathSeconds);
   const power = neck.firePower() * (.6 + .4 * breath);
   lastBlast = now;
-  stage.fire.start(now, power, breath);
-  sound.blast(power, Math.sin(neck.head) * .5);
+  blow(power, breath);
+  twinAt = T.twin ? now + T.twin : 0;
   if (navigator.vibrate) navigator.vibrate(Math.round(12 + power));
 }
-function grab() { held = true; if (runTime >= 0) $('hint').classList.add('off'); }
+function blow(power, breath) {
+  stage.fire.start(now, power, breath);
+  sound.blast(power, Math.sin(neck.head) * .5);
+}
+const ready = () => act === 'run' || (act === 'bite' && now - actAt > 2);
+function grab() { if (!ready()) return; held = true; if (runTime >= 0) $('hint').classList.add('off'); }
+
+// ── 最後の「かませ」 ──
+function startBite() {
+  act = 'bite'; actAt = now; jaw = new Jaw(); held = false; pointer = null; keys = 0; twinAt = 0;
+  stage.closeTarget = 1; stage.people.root.visible = true; stage.people.last = '';
+  sound.stopDrum(); sound.play('big', 1); sound.play('cheer', .5); sound.musicVolume(.16);
+  $('cap').classList.add('on'); $('hint').className = 'off press';
+}
+function bite(dt) {
+  const t = now - actAt;
+  if (!jaw.touched) {
+    if (t > 2 && !held && jaw.close < .02) $('hint').classList.remove('off');
+    if (t > 2) for (let s = dt; s > 0; s -= STEP) jaw.step(Math.min(s, STEP), held);
+    if (t > 2 + KAMASE.seconds && !jaw.touched) jaw.touched = { none: true, luck: 1 };
+    if (jaw.touched) {
+      touchAt = now; luck = jaw.touched.luck; held = false; pointer = null;
+      $('hint').classList.add('off'); $('cap').classList.remove('on');
+      if (jaw.touched.fast) { sound.play('ka', 1, .6); sound.play('creak', .6); sound.play('coo', .5, 1, sound.time(.7)); sound.play('cheer', .35, 1.25, sound.time(1)); }
+      else if (jaw.touched.none) sound.play('coo', .5);
+      else { sound.musicVolume(.05); sound.play('don', .4); sound.play('cry', .35 + luck * .1, .94 + luck * .02, sound.time(.12)); sound.play('cheer', .12 * luck, 1, sound.time(1.2)); sound.play('coo', .4, 1.1, sound.time(3)); }
+    }
+  }
+  const since = jaw.touched ? now - touchAt : 0;
+  bow += ((since > 3.6 ? 0 : t > .4 ? 1 : 0) - bow) * (1 - Math.exp(-dt * 3));
+  if (since > .8) jaw.close += (0 - jaw.close) * (1 - Math.exp(-dt * 2.5));     // 触れたあとは、すぐ口を開く
+  if (since > 3.6) {
+    act = 'end'; ending = now + 2.7; stage.closeTarget = 0;
+    sound.play('big', 1); sound.play('cheer', .8); sound.musicVolume(.3);
+  }
+}
 
 addEventListener('pointerdown', (e) => {
-  if (screen !== 'play' || pointer !== null || ending || e.button > 0) return;
+  if (screen !== 'play' || pointer !== null || !ready() || e.button > 0 || ending) return;
   pointer = e.pointerId; setTarget(e.clientX); grab();
 });
 addEventListener('pointermove', (e) => { if (e.pointerId === pointer) setTarget(e.clientX); });
@@ -94,9 +151,11 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 addEventListener('keydown', (e) => {
   if (screen !== 'play' || ending) return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); keys = target = e.key === 'ArrowLeft' ? -1 : 1; grab(); }
+  if (e.key === ' ' && act === 'bite') { e.preventDefault(); if (!e.repeat) grab(); return; }
   if (e.key === ' ' && !e.repeat) { e.preventDefault(); const k = keys; held = true; release(); if (k) held = true; }
 });
 addEventListener('keyup', (e) => {
+  if (e.key === ' ' && act === 'bite' && pointer === null) held = false;
   if ((e.key === 'ArrowLeft' && keys < 0) || (e.key === 'ArrowRight' && keys > 0)) { keys = 0; if (pointer === null) held = false; }
 });
 
@@ -106,6 +165,7 @@ function finish() {
   const s = S(), font = getComputedStyle($('titleText')).fontFamily;
   blob = null; $('save').disabled = true;
   $('count').textContent = `${litCount()} / ${stage.street.lamps.length}`;
+  $('luck').textContent = '●'.repeat(luck) + '○'.repeat(5 - luck); $('luck').setAttribute('aria-label', `${luck} / 5`);
   const cv = $('picture');
   cancelPicture = makePicture(cv, stage.fire.blasts, stage.street.lamps, scroll, { title: s.title, rtl: s.rtl, font }, gentle, () => {
     cv.toBlob((b) => { blob = b; $('save').disabled = !b; }, 'image/png');
@@ -124,31 +184,36 @@ function frame(ms) {
   const dt = Math.min(raw / 1000, .05);
 
   let tgt = null;
-  if (screen === 'title') { demo += dt; tgt = Math.sin(demo * Math.PI / beatSeconds() * .5) * .75; }
-  else if (held) tgt = target;
+  if (screen === 'title' || screen === 'select') { demo += dt; tgt = Math.sin(demo * Math.PI / beatSeconds() * .5) * .75; }
+  else if (held && act === 'run') tgt = target;
+  const slope = screen === 'play' ? slopeAt(runTime) : 0, wind = windAt(Math.max(0, runTime));
+  T.reach = RUN.reach * (1 - 3 * slope);        // 上りは首が重く、下りは軽い
 
   acc += dt;
   while (acc >= STEP) {
     acc -= STEP; now += STEP;
     neck.step(STEP, tgt);
+    if (twinAt && now >= twinAt) { twinAt = 0; blow(neck.firePower(), 1); }
     if (stage.fire.burning) {
       neck.fireDir(dir);
-      flame = stage.fire.emit(now, STEP, stage.serpent.mouth, dir, neck.headVel * Math.cos(neck.head) * T.fireInherit);
+      flame = stage.fire.emit(now, STEP, stage.serpent.mouth, dir, neck.headVel * Math.cos(neck.head) * T.fireInherit, wind - T.curl * Math.sin(neck.head));
     } else flame *= Math.exp(-STEP * 7);
   }
 
   if (screen === 'play') {
-    if (!ending) {
+    if (act === 'run') {
       runTime += dt;
       $('timeBar').style.transform = `scaleX(${Math.max(0, 1 - Math.max(0, runTime) / T.playSeconds)})`;
       const sc = sections(); sound.part = runTime < sc.mid ? 0 : runTime < sc.plaza ? 1 : 2;
       scroll = travelled(runTime);
-      if (runTime >= T.playSeconds) { if (held) release(); ending = now + 2.6; sound.stopDrum(); sound.play('big', 1); sound.play('cheer', .8); }
-    } else if (now > ending) { finish(); return; }
+      if (runTime >= T.playSeconds) { if (held) release(); act = 'wait'; actAt = now + (stage.fire.burning ? 1.5 : .4); }
+    } else if (act === 'wait') { if (now > actAt) startBite(); }
+    else if (act === 'bite') bite(dt);
+    else { bow *= Math.exp(-dt * 3); if (now > ending) { finish(); return; } }
     litBy(stage.street.lamps, stage.fire.blasts, now, scroll, stage.camera.position, (l, b) => {
       sound.lamp(b.hits, l.x * .1);
-      stage.fire.burst(now, { x: l.x, y: l.y, z: l.z - scroll });
-    });
+      stage.fire.burst(now, { x: l.x, y: l.y + slope * (l.z - scroll), z: l.z - scroll });
+    }, slope);
     // 勢いがいちばん乗った瞬間に、拍子木が鳴る。見なくても離す時が分かる
     const push = Math.max(0, neck.headVel * Math.sin(neck.head));
     if (held && push < prevPush && prevPush > 1.3 && now > cueAt) { cueAt = now + .4; sound.play('ka', Math.min(.75, prevPush * .22), .72); }
@@ -161,13 +226,15 @@ function frame(ms) {
   }
 
   const sp = stage.serpent, k = gentle ? .4 : 1;
-  sp.pose(neck.angle, neck.head, neck.headVel, neck.accel, held, dt, flame, Math.min(1, neck.lunge / 3));
-  stage.fire.scroll = scroll; stage.moveStreet(scroll, now, ending ? 1 : 0);
+  sp.pose(neck.angle, neck.head, neck.headVel, neck.accel, held, dt, flame, Math.min(1, neck.lunge / 3), bow, jaw ? jaw.close : 0);
+  if (jaw && stage.people.root.visible) stage.people.update(sp.lips, now - actAt, jaw.touched, act === 'end' ? 9 : now - touchAt);
+  stage.fire.scroll = scroll; stage.moveStreet(scroll, now, ending ? 1 : 0, slope, wind);
   sp.glow(flame, gentle);
   stage.glow.value = flame * (gentle ? .25 : 1) + .3 * litCount() / stage.street.lamps.length;
   stage.fireLight.intensity = flame * 170 * k;
   stage.fireLight.position.copy(sp.mouth); stage.fireLight.position.y += 1.6; stage.fireLight.position.z += 1;
   const u = stage.fire.u;
+  stage.streetU.uFire.value.copy(sp.mouth); u.uSlope.value = slope;
   u.uTime.value = now; u.uScroll.value = scroll; u.uGain.value = gentle ? .5 : 1; u.uLit.value = flame * k;
   stage.place(dt, sp.mouth.x, flame);
   stage.render();
@@ -176,7 +243,7 @@ function frame(ms) {
 // ── シェア ──
 const toast = (m) => { const t = $('toast'); t.textContent = m; t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 1800); };
 $('share').onclick = async () => {
-  const text = `${S().shareText}\n🏮 ${$('count').textContent}\n${S().title} #techgym\n${GAME_URL}`;
+  const text = `${S().shareText}\n🏮 ${$('count').textContent}　😭 ${luck} / 5\n${S().k[RUN.kind]} × ${S().r[RUN.street]}\n${S().title} #techgym\n${GAME_URL}`;
   const file = blob && new File([blob], 'daija.png', { type: 'image/png' });
   if (navigator.share && isTouch) {
     // 画像と一緒だと URL を落とすアプリがあるので、URL は文の中に入れる
@@ -192,7 +259,10 @@ $('save').onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'daija.png'; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
-$('start').onclick = $('again').onclick = (e) => { e.currentTarget.blur(); startRun(); };
+$('start').onclick = (e) => { e.currentTarget.blur(); sound.unlock(); show('select'); };
+$('kinds').onclick = (e) => { const b = e.target.closest('button'); if (b) choose(+b.dataset.i, RUN.street); };
+$('roads').onclick = (e) => { const b = e.target.closest('button'); if (b) choose(RUN.kind, +b.dataset.i); };
+$('go').onclick = $('again').onclick = (e) => { e.currentTarget.blur(); startRun(); };
 $('home').onclick = toTitle;
 $('howBtn').onclick = () => $('how').showModal();
 $('setBtn').onclick = () => $('settings').showModal();
@@ -227,7 +297,7 @@ async function boot() {
   const rest = 1800 - (performance.now() - t0);            // 注意書きを読める時間を取る
   if (rest > 0) await new Promise((r) => setTimeout(r, rest));
   show('title'); $('load').classList.add('out'); setTimeout(() => { $('load').hidden = true; }, 520);
-  if (new URLSearchParams(location.search).has('debug')) window.__daija = { neck, stage, state: () => ({ screen, scroll, lit: litCount(), of: stage.street.lamps.length, now, runTime, blasts: stage.fire.blasts.length, dpr: stage.dpr }) };
+  if (new URLSearchParams(location.search).has('debug')) window.__daija = { neck, stage, state: () => ({ screen, act, close: jaw?.close, jv: jaw?.vel, luck, hold: act === 'bite' ? now - actAt : 0, scroll, lit: litCount(), of: stage.street.lamps.length, now, runTime, blasts: stage.fire.blasts.length, dpr: stage.dpr }) };
   last = performance.now(); requestAnimationFrame(frame);
 }
 boot();

@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
+import { TUNE as T, RUN } from './config.js';
 import { Paint, loft, horn, fin, canvasTexture } from './build.js';
 
 // 架空の「青の大蛇」。木の台に、竹の骨と和紙で作った頭と胴が乗っている。
@@ -7,21 +8,30 @@ const C = {
   red: 0xd8341c, dark: 0x7a120c, gold: 0xf2b93a, ivory: 0xfff4d8, black: 0x120c10,
   wood: 0x8a5a34, woodD: 0x5a361e,
 };
-const RINGS = 18, RADIAL = 14, NECK = 4.5;
+const CART = { ...C };
+// 大蛇ごとの色。scale: 鱗の [地, 根もと, 中, 縁, 先, 線]。どれも架空の組み合わせ
+const LOOKS = [
+  { scale: ['#17346f', '#16356f', '#2f69b4', '#8fc0e2', '#f4e4bd', '#0c1c44'], c: {} },
+  { scale: ['#5a0f12', '#6a1016', '#c02a20', '#f58a5c', '#ffe2ae', '#300608'], c: { indigo: 0xa8241c, red: 0x1f5f78, dark: 0x4a0a10, straw: 0xd8a860 }, horn: 1.35 },
+  { scale: ['#7d8598', '#97a2ba', '#dde5ee', '#ffffff', '#f6e6be', '#56627e'], c: { indigo: 0xd4dbe6, gold: 0x6fa6c8, straw: 0xf4f0e4 }, horn: .85 },
+  { scale: ['#7a4c0a', '#8e580c', '#dc9c20', '#ffe27c', '#fff6d0', '#4a2c04'], c: { indigo: 0xd09020, gold: 0x2a9a78 }, horn: 1 },
+];
+const RINGS = 18, RADIAL = 14;
+let SC = LOOKS[0].scale;
 
 function scales(g, w, h, x0, x1) {
   g.save(); g.beginPath(); g.rect(x0, 0, x1 - x0, h); g.clip();
-  g.fillStyle = '#17346f'; g.fillRect(x0, 0, x1 - x0, h);
+  g.fillStyle = SC[0]; g.fillRect(x0, 0, x1 - x0, h);
   const s = w / 10, rows = 10, dy = h / rows;
   // 上の列ほど手前に重ねる
   for (let r = -1; r <= rows + 1; r++) {
     for (let i = -1; i <= 11; i++) {
       const cx = (i + (((r % 2) + 2) % 2) * 0.5) * s, cy = h - r * dy;
       const gr = g.createRadialGradient(cx, cy - dy * .2, s * .05, cx, cy, s * .62);
-      gr.addColorStop(0, '#16356f'); gr.addColorStop(.62, '#2f69b4'); gr.addColorStop(.86, '#8fc0e2'); gr.addColorStop(1, '#f4e4bd');
+      gr.addColorStop(0, SC[1]); gr.addColorStop(.62, SC[2]); gr.addColorStop(.86, SC[3]); gr.addColorStop(1, SC[4]);
       g.fillStyle = gr;
       g.beginPath(); g.ellipse(cx, cy, s * .56, dy * 1.02, 0, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = '#0c1c44'; g.lineWidth = w / 200; g.stroke();
+      g.strokeStyle = SC[5]; g.lineWidth = w / 200; g.stroke();
     }
   }
   g.restore();
@@ -43,6 +53,8 @@ const scaleTexture = () => canvasTexture(256, 256, (g, w, h) => scales(g, w, h, 
 
 export class Serpent {
   constructor() {
+    const look = LOOKS[RUN.kind]; SC = look.scale; Object.assign(C, CART, look.c);
+    this.hornSize = look.horn || 1; this.neckLength = T.neckLength;
     this.root = new THREE.Group();
     const skin = skinTexture(), sc = scaleTexture();
     // 和紙の内側に明かりがあるように、うっすら光らせる
@@ -56,7 +68,7 @@ export class Serpent {
     this.buildBody();
     this.buildNeck();
     this.buildHead();
-    this.mouth = new THREE.Vector3();
+    this.mouth = new THREE.Vector3(); this.lips = new THREE.Vector3();
     this.rear = 0; this.open = 0.3; this.tail = 0; this.roll = 0;
     this.pose(0, 0, 0, 0, 0, 0.016, 0);
   }
@@ -64,27 +76,27 @@ export class Serpent {
   buildCart() {
     const p = new Paint(), box = new THREE.BoxGeometry(1, 1, 1);
     const W = 4.0, D = 5.2;
-    p.add(box, C.wood, { p: [0, 1.5, 0], s: [W, .22, D] });
-    p.add(box, C.woodD, { p: [0, 1.32, 0], s: [W - .3, .2, D - .3] });
-    p.add(box, C.red, { p: [0, 1.63, 0], s: [W + .1, .06, D + .1] });
+    p.add(box, CART.wood, { p: [0, 1.5, 0], s: [W, .22, D] });
+    p.add(box, CART.woodD, { p: [0, 1.32, 0], s: [W - .3, .2, D - .3] });
+    p.add(box, CART.red, { p: [0, 1.63, 0], s: [W + .1, .06, D + .1] });
     for (const x of [-1, 1]) {
-      p.add(box, C.woodD, { p: [x * 1.35, .72, 0], s: [.3, .3, D + 1.6] });           // 長い梁
-      p.add(new THREE.CylinderGeometry(.17, .17, .1, 10), C.gold, { p: [x * 1.35, .72, D / 2 + .82], r: [Math.PI / 2, 0, 0] });
+      p.add(box, CART.woodD, { p: [x * 1.35, .72, 0], s: [.3, .3, D + 1.6] });           // 長い梁
+      p.add(new THREE.CylinderGeometry(.17, .17, .1, 10), CART.gold, { p: [x * 1.35, .72, D / 2 + .82], r: [Math.PI / 2, 0, 0] });
       for (const z of [-1, 1]) {
-        p.add(new THREE.CylinderGeometry(.72, .72, .3, 20), C.woodD, { p: [x * 1.85, .72, z * 1.5], r: [0, 0, Math.PI / 2] });
-        p.add(new THREE.TorusGeometry(.66, .09, 6, 20), C.black, { p: [x * 2.0, .72, z * 1.5], r: [0, Math.PI / 2, 0] });
-        p.add(new THREE.CylinderGeometry(.2, .2, .4, 10), C.gold, { p: [x * 1.87, .72, z * 1.5], r: [0, 0, Math.PI / 2] });
+        p.add(new THREE.CylinderGeometry(.72, .72, .3, 20), CART.woodD, { p: [x * 1.85, .72, z * 1.5], r: [0, 0, Math.PI / 2] });
+        p.add(new THREE.TorusGeometry(.66, .09, 6, 20), CART.black, { p: [x * 2.0, .72, z * 1.5], r: [0, Math.PI / 2, 0] });
+        p.add(new THREE.CylinderGeometry(.2, .2, .4, 10), CART.gold, { p: [x * 1.87, .72, z * 1.5], r: [0, 0, Math.PI / 2] });
       }
     }
     // 手すり
     const post = new THREE.CylinderGeometry(.06, .07, .62, 6), ball = new THREE.SphereGeometry(.11, 8, 6);
     const xs = [-1, -.5, 0, .5, 1], zs = [-1, -.5, 0, .5, 1];
-    const put = (x, z) => { p.add(post, C.red, { p: [x, 1.95, z] }); p.add(ball, C.gold, { p: [x, 2.3, z] }); };
+    const put = (x, z) => { p.add(post, CART.red, { p: [x, 1.95, z] }); p.add(ball, CART.gold, { p: [x, 2.3, z] }); };
     for (const a of xs) { put(a * 1.9, D / 2 - .1); put(a * 1.9, -D / 2 + .1); }
     for (const a of zs.slice(1, 4)) { put(-1.9, a * (D / 2 - .1)); put(1.9, a * (D / 2 - .1)); }
     for (const y of [1.82, 2.12]) {
-      for (const z of [-1, 1]) p.add(box, C.wood, { p: [0, y, z * (D / 2 - .1)], s: [3.9, .07, .07] });
-      for (const x of [-1, 1]) p.add(box, C.wood, { p: [x * 1.9, y, 0], s: [.07, .07, D - .2] });
+      for (const z of [-1, 1]) p.add(box, CART.wood, { p: [0, y, z * (D / 2 - .1)], s: [3.9, .07, .07] });
+      for (const x of [-1, 1]) p.add(box, CART.wood, { p: [x * 1.9, y, 0], s: [.07, .07, D - .2] });
     }
     this.cart.add(p.mesh(this.woodMat));
 
@@ -199,7 +211,7 @@ export class Serpent {
       p.add(ball, C.black, { p: [s * .37, .43, 1.83], s: [.12, .1, .08] });
       p.add(new THREE.TorusGeometry(.14, .035, 5, 12), C.gold, { p: [s * .37, .43, 1.85] });
       // 角
-      p.add(horn([[s * .42, .85, -.35], [s * .75, 1.55, -.75], [s * 1.0, 2.1, -1.35], [s * .85, 2.6, -1.5]], .2, .03, 12, 7), C.washi);
+      p.add(horn([[s * .42, .85, -.35], [s * .75, 1.55, -.75], [s * 1.0, 2.1, -1.35], [s * .85, 2.6, -1.5]], .2 * this.hornSize, .03, 12, 7), C.washi);
       p.add(horn([[s * .74, 1.5, -.7], [s * 1.15, 1.8, -.65], [s * 1.4, 2.15, -.8]], .11, .02, 7, 6), C.washi);
       for (const q of [[.5, 1.0, -.44, .2], [.62, 1.27, -.58, .18]]) p.add(new THREE.TorusGeometry(q[3], .04, 5, 12), C.gold, { p: [s * q[0], q[1], q[2]], r: [1.1, 0, 0] });
       // 頬のひれ。竹の骨に紙を張った形
@@ -244,7 +256,7 @@ export class Serpent {
   }
 
   // 首の動きから、骨組みぜんぶの形を計算する。用意した動きの再生はしない
-  pose(angle, head, headVel, accel, held, dt, fire, charge = 0) {
+  pose(angle, head, headVel, accel, held, dt, fire, charge = 0, bow = 0, bite = 0) {
     const ease = (r) => 1 - Math.exp(-dt * r);
     this.rear += ((fire > 0.02 ? 1 : held ? .3 : .12) - this.rear) * ease(fire > .02 ? 22 : 5);
     this.open += ((fire > 0.02 ? .74 : held ? .3 + charge * .3 : .26) - this.open) * ease(fire > .02 ? 26 : 6);
@@ -255,17 +267,17 @@ export class Serpent {
 
     const P = this.neckGeo.attributes.position.array, N = this.neckGeo.attributes.normal.array;
     let x = 0, y = 2.35, z = -.35, o = 0;
-    const ds = NECK / RINGS;
-    const m = this._m || (this._m = new THREE.Matrix4()), T = V1, B = V2, F = V3;
+    const ds = this.neckLength / RINGS;
+    const m = this._m || (this._m = new THREE.Matrix4()), t3 = V1, B = V2, F = V3;
     this.rings = this.rings || Array.from({ length: RINGS + 1 }, () => new THREE.Matrix4());
     for (let j = 0; j <= RINGS; j++) {
       const s = j / RINGS;
       const a = (angle * s + (head - angle) * s * s) * .8;
-      const f = -.62 + 1.5 * s - this.rear * .55 * s + .1 * Math.sin(s * 6.3);
-      T.set(Math.sin(a), Math.cos(a) * Math.cos(f), Math.sin(f) * Math.cos(a)).normalize();
+      const f = (-.62 + 1.5 * s - this.rear * .55 * s + .1 * Math.sin(s * 6.3)) * (1 - bow) + 2.8 * s * bow;
+      t3.set(Math.sin(a), Math.cos(a) * Math.cos(f), Math.sin(f) * Math.cos(a)).normalize();
       const yaw = head * s * .8;
       F.set(Math.sin(yaw), 0, Math.cos(yaw));
-      B.crossVectors(T, F).normalize(); F.crossVectors(B, T);
+      B.crossVectors(t3, F).normalize(); F.crossVectors(B, t3);
       const r = (.7 - .16 * s) * (1 + .1 * Math.sin(Math.PI * s));
       for (let i = 0; i <= RADIAL; i++) {
         // u=0.5 が腹（正面）
@@ -274,9 +286,9 @@ export class Serpent {
         P[o] = x + nx * r; P[o + 1] = y + ny * r; P[o + 2] = z + nz * r;
         N[o] = nx; N[o + 1] = ny; N[o + 2] = nz; o += 3;
       }
-      this.rings[j].makeBasis(B, T, F).setPosition(x, y, z);
+      this.rings[j].makeBasis(B, t3, F).setPosition(x, y, z);
       this.rings[j].r = r;
-      if (j < RINGS) { x += T.x * ds; y += T.y * ds; z += T.z * ds; }
+      if (j < RINGS) { x += t3.x * ds; y += t3.y * ds; z += t3.z * ds; }
     }
     this.neckGeo.attributes.position.needsUpdate = this.neckGeo.attributes.normal.needsUpdate = true;
 
@@ -291,10 +303,16 @@ export class Serpent {
 
     const H = this.headG;
     H.position.set(x, y + .25, z + .25);
-    H.rotation.set(.16 - this.rear * .62, head * .95, -head * .3 - headVel * .02);
-    this.jaw.rotation.x = this.open;
+    H.rotation.set((.16 - this.rear * .62) * (1 - bow) + bow * .08 * bite, head * .95, -head * .3 - headVel * .02);
+    this.jaw.rotation.x = this.open * (1 - bow) + (.98 - .5 * bite) * bow;
     this.root.updateMatrixWorld(true);
+    this.lips.set(0, -.6, 2.42).applyMatrix4(H.matrixWorld);     // かませで、赤ちゃんの頭が来る所
     this.mouth.set(0, -.28, 1.35).applyMatrix4(H.matrixWorld);
+  }
+
+  dispose() {
+    this.root.removeFromParent();
+    this.root.traverse((o) => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } o.dispose?.(); });
   }
 
   glow(f, gentle) {

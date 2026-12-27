@@ -9,7 +9,9 @@ const FLIGHT = /* glsl */`
   vec3 flight(vec3 p, vec3 v, float t){
     float e = (1.0 - exp(-DRAG * t)) / DRAG;
     return p + v * e - vec3(0.0, GRAV / DRAG * (t - e), 0.0);
-  }`;
+  }
+  // aTime.z は「横向きの力」と乱数をまとめて入れてある
+  float side(float z, float t){ return (floor(z) - 80.0) / 4.0 / DRAG * (t - (1.0 - exp(-DRAG * t)) / DRAG); }`;
 
 class Ring {
   constructor(count, stride, vertsPer, layout) {
@@ -46,7 +48,8 @@ const P_LAYOUT = [['position', 3, 0], ['aVel', 3, 3], ['aTime', 3, 6]]; // aTime
 export class Fire {
   constructor(scene) {
     const defines = { DRAG: T.fireDrag.toFixed(4), GRAV: T.fireGravity.toFixed(4) };
-    this.u = { uTime: { value: 0 }, uScale: { value: 500 }, uGain: { value: 1 }, uLit: { value: 0 }, uScroll: { value: 0 } };
+    this.u = { uTime: { value: 0 }, uScale: { value: 500 }, uGain: { value: 1 }, uLit: { value: 0 }, uScroll: { value: 0 }, uSlope: { value: 0 } };
+    this.force = 0;
     const add = (o, order) => { o.frustumCulled = false; o.renderOrder = order; scene.add(o); return o; };
     const mat = (vertexShader, fragmentShader, blending = THREE.AdditiveBlending) => new THREE.ShaderMaterial({
       defines, uniforms: this.u, vertexShader, fragmentShader, blending,
@@ -58,9 +61,9 @@ export class Fire {
     add(new THREE.Points(this.flames.geo, mat(FLIGHT + /* glsl */`
       attribute vec3 aVel, aTime; uniform float uTime, uScale; varying float vA, vS;
       void main(){
-        float t = uTime - aTime.x; vA = t / aTime.y; vS = aTime.z;
+        float t = uTime - aTime.x; vA = t / aTime.y; vS = fract(aTime.z);
         if (t < 0.0 || vA > 1.0) { gl_Position = vec4(2.,2.,2.,1.); gl_PointSize = 0.; return; }
-        vec3 p = flight(position, aVel, t);
+        vec3 p = flight(position, aVel, t); p.x += side(aTime.z, t);
         p.x += sin(t * 9.0 + vS * 40.0) * 0.12 * t; p.y += t * t * 0.7;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
@@ -84,7 +87,7 @@ export class Fire {
         float t = uTime - aTime.x; vA = t / aTime.y; vE = aEnd;
         if (t < 0.0 || vA > 1.0) { gl_Position = vec4(2.,2.,2.,1.); return; }
         t = max(0.0, t - aEnd * 0.055);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(flight(position, aVel, t), 1.0);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(flight(position, aVel, t) + vec3(side(aTime.z, t), 0., 0.), 1.0);
       }`, /* glsl */`
       uniform float uGain; varying float vA, vE;
       void main(){
@@ -94,12 +97,12 @@ export class Fire {
 
     // 煙。火が出ている間だけ内側から光る
     this.smoke = new Ring(Q.smoke, 9, 1, P_LAYOUT);
-    add(new THREE.Points(this.smoke.geo, mat(/* glsl */`
+    add(new THREE.Points(this.smoke.geo, mat(FLIGHT + /* glsl */`
       attribute vec3 aVel, aTime; uniform float uTime, uScale; varying float vA, vS;
       void main(){
-        float t = uTime - aTime.x; vA = t / aTime.y; vS = aTime.z;
+        float t = uTime - aTime.x; vA = t / aTime.y; vS = fract(aTime.z);
         if (t < 0.0 || vA > 1.0) { gl_Position = vec4(2.,2.,2.,1.); gl_PointSize = 0.; return; }
-        vec3 p = position + aVel * (1.0 - exp(-1.2 * t)) + vec3(.25, .35, 0.) * t;
+        vec3 p = position + aVel * (1.0 - exp(-1.2 * t)) + vec3(.25, .35, 0.) * t; p.x += side(aTime.z, t) * .6;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
         gl_PointSize = min(mix(1.2, 4.2, sqrt(vA)) * uScale / -mv.z, 240.0);
@@ -125,12 +128,12 @@ export class Fire {
     this.trails.geo.setIndex(idx);
     add(new THREE.Mesh(this.trails.geo, mat(/* glsl */`
       attribute vec2 aSide; attribute float aAlong, aBirth, aEdge, aSeed;
-      uniform float uTime, uScroll; varying float vAge, vAlong, vEdge, vSeed;
+      uniform float uTime, uScroll, uSlope; varying float vAge, vAlong, vEdge, vSeed;
       void main(){
         vAge = uTime - aBirth; vAlong = aAlong; vEdge = aEdge; vSeed = aSeed;
         if (vAge < -100.0) { gl_Position = vec4(2.,2.,2.,1.); return; }
         float w = (0.075 + 0.12 * exp(-max(vAge, 0.0) * 2.5)) * (1.0 - 0.45 * aAlong);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position + vec3(aSide * w * aEdge, -uScroll), 1.0);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position + vec3(aSide * w * aEdge, -uScroll) + vec3(0., uSlope * (position.z - uScroll + 3.), 0.), 1.0);
       }`, /* glsl */`
       uniform float uGain; varying float vAge, vAlong, vEdge, vSeed;
       void main(){
@@ -164,7 +167,8 @@ export class Fire {
   }
 
   // 火を吹いている間、口の位置と向きから噴き出す。0..1 の強さを返す
-  emit(time, dt, mouth, dir, sideVel) {
+  emit(time, dt, mouth, dir, sideVel, force = 0) {
+    this.force = Math.round(force * 4) / 4;
     const b = this.blast;
     if (!b) return 0;
     const k = (time - b.t0) / b.seconds;
@@ -173,7 +177,7 @@ export class Fire {
     const vx = dir.x * speed + sideVel, vy = dir.y * speed, vz = dir.z * speed;
 
     b.sampleAcc += dt * 60;
-    if (b.sampleAcc >= 1) { b.sampleAcc -= 1; b.samples.push([mouth.x, mouth.y, vx, vy, time]); }
+    if (b.sampleAcc >= 1) { b.sampleAcc -= 1; b.samples.push([mouth.x, mouth.y, vx, vy, time, this.force]); }
 
     b.trailAcc += dt * Q.perBlast / b.seconds;
     while (b.trailAcc >= 1) { b.trailAcc -= 1; this.addTrail(time, mouth, vx, vy, vz); }
@@ -199,7 +203,7 @@ export class Fire {
     const r = () => (Math.random() + Math.random() - 1) * s * sp;
     const g = scale * (0.7 + Math.random() * 0.36), jitter = Math.random() * 0.016;
     let at = ring.alloc();
-    const x = vx * g + r(), y = vy * g + r(), z = vz * g + r() * .6, seed = Math.random();
+    const x = vx * g + r(), y = vy * g + r(), z = vz * g + r() * .6, seed = 80 + this.force * 4 + Math.random() * .98;
     for (let v = 0; v < ring.vertsPer; v++, at += ring.stride) {
       ring.data.set([m.x, m.y, m.z, x, y, z, time - jitter, life, seed], at);
       if (ring.stride > 9) ring.data[at + 9] = v;
@@ -214,7 +218,7 @@ export class Fire {
     let at = this.trails.alloc();
     for (let i = 0; i <= SEG; i++) {
       const al = i / SEG, t = life * al;
-      flight(m, v, t, p); flight(m, v, t + 0.02, q);
+      flight(m, v, t, p, this.force); flight(m, v, t + 0.02, q, this.force);
       let nx = -(q.y - p.y), ny = q.x - p.x; const n = Math.hypot(nx, ny) || 1; nx /= n; ny /= n;
       // 大蛇の顔を線で隠さないよう、跡は大蛇の後ろへ回す
       const z = p.z + (-3 - p.z) * Math.min(1, al * 7);

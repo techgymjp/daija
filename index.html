@@ -21,6 +21,7 @@
 <link rel="modulepreload" href="vendor/three.module.min.js">
 <link rel="modulepreload" href="vendor/three.core.min.js">
 <link rel="modulepreload" href="js/i18n.js">
+<link rel="modulepreload" href="js/stage.js">
 </head>
 <body data-screen="load">
 <canvas id="gl"></canvas>
@@ -41,13 +42,24 @@
   </button>
 </section>
 
+<section id="select" class="screen" hidden>
+  <div class="panel">
+    <div class="pick" id="kinds" role="radiogroup"><button class="kind k0" role="radio" data-i="0"><i></i></button><button class="kind k1" role="radio" data-i="1"><i></i></button><button class="kind k2" role="radio" data-i="2"><i></i></button><button class="kind k3" role="radio" data-i="3"><i></i></button></div>
+    <p class="said" id="kindText" aria-live="polite"></p>
+    <div class="pick" id="roads" role="radiogroup"><button class="road" role="radio" data-i="0"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20v-9l8-5 8 5v9zM9 20v-6h6v6"/></svg></button><button class="road" role="radio" data-i="1"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9c3-3 6 3 9 0s6-3 9 0M3 15c3-3 6 3 9 0s6-3 9 0M3 20c3-3 6 3 9 0s6-3 9 0"/></svg></button><button class="road" role="radio" data-i="2"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19 21 7v12z"/></svg></button><button class="road" role="radio" data-i="3"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7a2 2 0 1 1-2 2"/></svg></button><button class="road" role="radio" data-i="4"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21 11 8h2l3 13M9 16h6M10 12h4"/><circle cx="12" cy="5" r="2.6"/></svg></button></div>
+    <p class="said" id="roadText" aria-live="polite"></p>
+    <button id="go" class="main" data-t="go"></button>
+  </div>
+</section>
+
 <section id="play" class="screen" hidden>
   <div class="time"><i id="timeBar"></i></div>
+  <p id="cap" data-t="cap"></p>
   <div id="hint" aria-hidden="true"><svg viewBox="0 0 48 48" width="60" height="60"><path d="M19 27V11a4 4 0 0 1 8 0v12l9 2a5 5 0 0 1 4 6l-2 9a6 6 0 0 1-6 5H23a7 7 0 0 1-6-3l-7-11a3.6 3.6 0 0 1 5.600-4.500z" fill="#f6e8c8" stroke="#1a0d12" stroke-width="2" stroke-linejoin="round"/></svg></div>
 </section>
 
 <section id="result" class="screen" hidden>
-  <h2><span data-t="result"></span> <span id="lampScore"><svg viewBox="0 0 24 32" width="18" height="24" aria-hidden="true"><path d="M8 3h8M8 29h8" stroke="#f6e8c8" stroke-width="3"/><ellipse cx="12" cy="16" rx="10" ry="11" fill="#ff6a30"/><path d="M3 12h18M2 16h20M3 20h18" stroke="#b5300f" stroke-width="1.2"/></svg><bdi id="count" dir="ltr"></bdi></span></h2>
+  <h2><span data-t="result"></span> <span id="lampScore"><svg viewBox="0 0 24 32" width="18" height="24" aria-hidden="true"><path d="M8 3h8M8 29h8" stroke="#f6e8c8" stroke-width="3"/><ellipse cx="12" cy="16" rx="10" ry="11" fill="#ff6a30"/><path d="M3 12h18M2 16h20M3 20h18" stroke="#b5300f" stroke-width="1.2"/></svg><bdi id="count" dir="ltr"></bdi></span> <span id="luckScore"><span data-t="luck"></span><b id="luck" role="img"></b></span></h2>
   <canvas id="picture" role="img"></canvas>
   <nav>
     <button id="share" class="main" data-t="share"></button>
@@ -66,6 +78,7 @@
     <li><b data-t="h2"></b><span data-t="b2"></span></li>
     <li><b id="k3"></b><span data-t="b3"></span></li>
     <li><b data-t="h4"></b><span data-t="b4"></span></li>
+    <li><b data-t="h5"></b><span data-t="b5"></span></li>
   </ol>
   <p class="warn" data-t="notice"></p>
   <p class="about" data-t="about"></p>

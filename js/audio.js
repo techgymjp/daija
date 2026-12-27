@@ -81,6 +81,22 @@ const SOUNDS = {
   ka: () => { const o = buf(.14); for (let i = 0; i < o.length; i++) { const t = i / SR; o[i] = (Math.sin(TAU * 980 * t) + .7 * Math.sin(TAU * 1530 * t) + noise() * .5) * Math.exp(-t * 60); } return norm(o, .7); },
   // 提灯がともる音
   lit: () => { const o = buf(1.3); for (let i = 0; i < o.length; i++) { const t = i / SR; o[i] = (Math.sin(TAU * 660 * t) + .45 * Math.sin(TAU * 1322 * t) * Math.exp(-t * 4) + .25 * Math.sin(TAU * 2660 * t) * Math.exp(-t * 11)) * Math.exp(-t * 3.6) * Math.min(1, t * 300); } return norm(o, .6); },
+  // 赤ちゃんの泣き声
+  cry: () => {
+    const o = buf(2.6), src = new Float32Array(o.length); let p = 0;
+    for (let i = 0; i < o.length; i++) {
+      const t = i / SR, n = Math.floor(t / .82), u = (t - n * .82) / .82; if (n > 2) break;
+      const env = Math.min(1, u / .09) * Math.max(0, Math.min(1, (.86 - u) / .22));
+      const f = (400 + n * 25) * (1 + .34 * Math.sin(Math.min(1, u * 1.5) * Math.PI)) * (1 + .025 * Math.sin(t * 46));
+      p += f / SR; p -= Math.floor(p);
+      src[i] = ((p < .3 ? 1 - p * 5 : -.21) + noise() * .16) * env;
+    }
+    const a = band(src, 1050, 3), b = band(src, 1700, 4), c = band(src, 3300, 4);
+    for (let i = 0; i < o.length; i++) o[i] = Math.tanh((a[i] + b[i] * .8 + c[i] * .55) * 1.6);
+    return norm(o, .7);
+  },
+  // 赤ちゃんの短い声
+  coo: () => { const o = buf(.75); let p = 0; for (let i = 0; i < o.length; i++) { const t = i / SR, n = t < .32 ? 0 : 1, u = n ? (t - .32) / .4 : t / .28, e = u < 1 ? Math.sin(Math.PI * u) : 0; p += TAU * (n ? 620 : 520) * (1 + .22 * u) / SR; o[i] = (Math.sin(p) + .4 * Math.sin(2 * p) + .12 * Math.sin(3 * p)) * e; } return norm(o, .5); },
   bell: () => { const o = buf(.7); for (let i = 0; i < o.length; i++) { const t = i / SR; let v = 0; for (const [f, a, d] of [[1870, 1, 9], [2810, .7, 12], [4130, .5, 16], [5290, .35, 22]]) v += Math.sin(TAU * f * t) * a * Math.exp(-t * d); o[i] = v; } return norm(o, .6); },
   fire: () => {
     const o = buf(1.9); let a = 0, b = 0, c = 0, crack = 0;
@@ -171,6 +187,7 @@ export class Sound {
   }
   musicVolume(v) { this.song?.g.gain.setTargetAtTime(v, this.ctx.currentTime, .5); }
   startDrum(delay = 0) { this.beat = 0; this.part = 0; if (this.ctx) { this.t0 = this.ctx.currentTime + delay; this.playing = true; } }
+  time(after) { return this.ctx ? this.ctx.currentTime + after : 0; }
   stopDrum() { this.playing = false; }
 
   tick(headSpeed) {

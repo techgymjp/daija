@@ -1,4 +1,4 @@
-import { TUNE as T } from './config.js';
+import { TUNE as T, KAMASE as K } from './config.js';
 
 export const beatSeconds = () => 60 / T.drumBpm;
 
@@ -56,10 +56,27 @@ export class Neck {
 }
 
 // 火花の位置。GPU 側（fire.js）と同じ式
-export function flight(p, v, t, out) {
+// f: 横向きの力（風と、火の巻き）
+export function flight(p, v, t, out, f = 0) {
   const k = T.fireDrag, e = (1 - Math.exp(-k * t)) / k;
-  out.x = p.x + v.x * e;
+  out.x = p.x + v.x * e + f / k * (t - e);
   out.y = p.y + v.y * e - T.fireGravity / k * (t - e);
   out.z = p.z + v.z * e;
   return out;
+}
+
+// かませの口。0=開いている、1=赤ちゃんにそっと触れた所。押さえると重い口が動き出し、離しても少し進む
+export class Jaw {
+  constructor() { this.close = 0; this.vel = 0; this.touched = null; }
+  step(dt, held) {
+    if (this.touched) return;
+    this.vel += (held ? K.push : -K.brake * this.vel - K.reopen) * dt;
+    this.close += this.vel * dt;
+    if (this.close < 0) { this.close = 0; this.vel = Math.max(0, this.vel); }
+    if (this.vel > K.tooFast && this.close > .88) this.touched = { fast: true, luck: 1 };
+    else if (this.close >= 1) {
+      const l = Math.max(0, 1 - Math.abs(this.vel - K.best) / .6);
+      this.close = 1; this.touched = { fast: false, luck: 1 + Math.round(4 * l) };
+    }
+  }
 }

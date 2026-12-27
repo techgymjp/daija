@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { TUNE as T, RUN } from './config.js';
+import { tuneOf, RUN } from './config.js';
 import { Paint, loft, horn, fin, canvasTexture } from './build.js';
 
 // 架空の「青の大蛇」。木の台に、竹の骨と和紙で作った頭と胴が乗っている。
@@ -52,9 +52,9 @@ const skinTexture = () => canvasTexture(512, 256, (g, w, h) => {
 const scaleTexture = () => canvasTexture(256, 256, (g, w, h) => scales(g, w, h, 0, w), true);
 
 export class Serpent {
-  constructor() {
-    const look = LOOKS[RUN.kind]; SC = look.scale; Object.assign(C, CART, look.c);
-    this.hornSize = look.horn || 1; this.neckLength = T.neckLength;
+  constructor(kind = RUN.kind) {
+    const look = LOOKS[kind]; SC = look.scale; Object.assign(C, CART, look.c);
+    this.hornSize = look.horn || 1; this.neckLength = tuneOf(kind).neckLength;
     this.root = new THREE.Group();
     const skin = skinTexture(), sc = scaleTexture();
     // 和紙の内側に明かりがあるように、うっすら光らせる

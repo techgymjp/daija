@@ -71,6 +71,19 @@ export const KAMASE = {
   tooFast: 0.92,        // これより速いと、曳き手が口を支えて止める
 };
 
+// ── 競演 ──
+export const DUEL = {
+  rounds: 6,            // それぞれが火を吹く回数
+  turnBeats: 4,         // 1回の番の長さ（太鼓の数）
+  leadBeats: 3,         // 始まる前に首を温める長さ
+  x: 3.3,               // 山車の左右の位置
+  z: [1.2, -2.6],       // 山車の前後の位置 [自分, 相手]
+  turn: 0.42,           // 互いの方を向く角度
+  // 大蛇による有利不利をならすため、競演のときだけ変える値 [青, 赤, 白, 金]
+  tune: [{ fireSpread: .1 }, { reach: .23, fireSpread: .1, fireLunge: 4.4 }, { fireSpread: .042, fireLunge: 4.1 }, { fireSpread: .1, fireSeconds: .46, twin: .4, fireLunge: 4.4 }],
+  sky: { x: 9, y0: 6.5, y1: 18.5, cell: 0.75 },   // 数える夜空の範囲と、ます目の大きさ
+};
+
 const fixed = {}, BASE = { ...TUNE };
 if (typeof location !== 'undefined') {
   for (const [k, v] of new URLSearchParams(location.search)) {
@@ -101,7 +114,11 @@ export const QUALITY = isTouch
 export const RUN = { kind: 0, street: 0, seed: 0, reach: TUNE.reach };
 const testing = typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug');
 // seed: 今夜の通りの日付。0 なら、いつもの並び。今夜の通りでは全員の条件をそろえるため、URL の指定は使わない
+export function setDuel(kind) { setRun(kind, 0); Object.assign(TUNE, tuneOf(kind), fixed); RUN.reach = TUNE.reach; }
 export function setRun(kind, street, seed = 0) {
   Object.assign(TUNE, BASE, KINDS[kind].tune, seed && !testing ? {} : fixed);
   Object.assign(RUN, { kind, street, seed, reach: TUNE.reach });
 }
+
+// ほかの大蛇の値（競演の相手用）
+export const tuneOf = (kind) => ({ ...BASE, ...KINDS[kind].tune, ...DUEL.tune[kind] });

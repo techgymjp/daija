@@ -1,10 +1,11 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { QUALITY as Q, TUNE as T, RUN, STREETS, LEVELS, isTouch } from './config.js';
+import { QUALITY as Q, TUNE as T, RUN, STREETS, LEVELS, DUEL, isTouch } from './config.js';
 import { makeStreet } from './street.js';
 import { Paint, canvasTexture } from './build.js';
 import { Serpent } from './serpent.js';
 import { Fire } from './fire.js';
 import { People } from './people.js';
+import { NX, NY } from './duel.js';
 
 const FOV = 40;
 
@@ -80,6 +81,7 @@ export class Stage {
     });
     const sh = new THREE.Mesh(new THREE.PlaneGeometry(9, 10), new THREE.MeshBasicMaterial({ map: pool, transparent: true, depthWrite: false }));
     sh.rotation.x = -Math.PI / 2; sh.position.y = .02; this.scene.add(sh);
+    const sh2 = sh.clone(); sh2.visible = false; this.scene.add(sh2); this.shade = [sh, sh2];
 
     stone.repeat.set(1, 1); this.stone = stone;
     const uv = ground.geometry.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * 48, uv.getY(k) * 60);
@@ -297,13 +299,46 @@ export class Stage {
 
   setSerpent() { this.serpent.dispose(); this.serpent = new Serpent(); this.scene.add(this.serpent.root); }
 
+  // 競演：それぞれが埋めた夜空を、うっすら色で残す
+  buildSkyMap(nx, ny) {
+    const S = DUEL.sky, d = this.skyData = new Uint8Array(nx * ny * 4), t = this.skyTex = new THREE.DataTexture(d, nx, ny);
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    this.skyEase = [new Float32Array(nx * ny), new Float32Array(nx * ny)];
+    const m = this.skyMap = new THREE.Mesh(new THREE.PlaneGeometry(2 * S.x, S.y1 - S.y0), new THREE.ShaderMaterial({
+      uniforms: { t: { value: t } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: 'varying vec2 v; uniform sampler2D t; void main(){ vec2 c = vec2(0.); for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) c += texture2D(t, v + vec2(i, j) * vec2(.034, .05)).rg / 9.; vec2 e = smoothstep(0., .06, v) * smoothstep(1., .94, v); gl_FragColor = vec4((vec3(.21,.075,.015) * c.r + vec3(.015,.085,.22) * c.g) * e.x * e.y, 1.); }',
+    }));
+    m.position.set(0, (S.y0 + S.y1) / 2, -3.2); m.renderOrder = 1; m.visible = false; this.scene.add(m);
+  }
+  showSkyMap(cells, dt) {
+    const e = 1 - Math.exp(-dt * 2.2), [a, b] = this.skyEase, d = this.skyData;
+    for (let i = 0; i < a.length; i++) { a[i] += (cells[0][i] - a[i]) * e; b[i] += (cells[1][i] - b[i]) * e; d[i * 4] = a[i] * 255; d[i * 4 + 1] = b[i] * 255; }
+    this.skyTex.needsUpdate = true;
+  }
+
+  // 競演：相手の大蛇を出し、向かい合わせる。kind が null なら片づける
+  setDuel(kind) {
+    this.foe?.dispose(); this.foe = null;
+    const on = kind !== null, me = this.serpent.root;
+    this.wideTarget = on ? 1 : 0;
+    if (on && !this.skyMap) this.buildSkyMap(NX, NY);
+    if (this.skyMap) { this.skyMap.visible = on; this.skyEase.forEach((x) => x.fill(0)); }
+    me.position.set(on ? -DUEL.x : 0, 0, on ? DUEL.z[0] : 0); me.rotation.y = on ? DUEL.turn : 0;
+    this.shade[0].position.x = me.position.x; this.shade[0].position.z = me.position.z; this.shade[1].visible = on; this.shade[1].position.set(DUEL.x, .025, DUEL.z[1]);
+    if (!on) return;
+    const f = this.foe = new Serpent(kind); this.scene.add(f.root);
+    f.root.position.set(DUEL.x, 0, DUEL.z[1]); f.root.rotation.y = -DUEL.turn;
+  }
+
   place(dt, headX, fire) {
     const e = 1 - Math.exp(-dt * 2.6), tan = Math.tan(FOV * Math.PI / 360), asp = this.w / this.h;
     this.view += (this.viewTarget - this.view) * e;
     this.push += (fire - this.push) * (1 - Math.exp(-dt * 3));
     // 題名：頭を大きく。遊ぶとき：夜空を広く
     const near = Math.max(6.4 / asp, 11.5) / 2 / tan;
-    const far = Math.max(11.8 / asp, 19) / 2 / tan;
+    this.wide = (this.wide || 0) + ((this.wideTarget || 0) - (this.wide || 0)) * e;
+    const far = Math.max((11.8 + 4.8 * this.wide) / asp, 19) / 2 / tan; headX *= 1 - this.wide;
     const v = this.view * this.view * (3 - 2 * this.view), d = near + (far - near) * v + this.push * .8 * v;
     const halfFar = d * tan;
     const yNear = asp < 1 ? 7.0 : 4.9, yFar = halfFar * .86 - .8;

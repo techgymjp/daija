@@ -1,9 +1,10 @@
-import { TUNE as T, RUN, KINDS, STREETS, KAMASE, setRun, GAME_URL, isTouch } from './config.js';
+import { TUNE as T, RUN, KINDS, STREETS, KAMASE, setRun, setDuel, tuneOf, DUEL, GAME_URL, isTouch } from './config.js';
 import { LANGS, detectLang } from './i18n.js';
 import { Neck, Jaw, beatSeconds } from './physics.js';
 import { travelled, litBy, sections, slopeAt, windAt } from './street.js';
 import { Sound } from './audio.js';
 import { makePicture } from './picture.js';
+import { Duel } from './duel.js';
 import { tonight, dayNumber, dayLabel, untilNext } from './daily.js';
 
 const $ = (id) => document.getElementById(id);
@@ -51,7 +52,7 @@ function applyLang() {
   $('k1').textContent = isTouch ? s.t1 : s.p1;
   $('k3').textContent = isTouch ? s.t3 : s.p3;
   $('picture').setAttribute('aria-label', s.result);
-  tellChoice(); tellTonight(); tellAgain();
+  tellChoice(); tellTonight(); tellAgain(); tellDuel();
   const t = $('titleText'); t.className = s.stack ? 'stack' : ''; t.textContent = s.stack ? '' : s.title;
   if (s.stack) { t.setAttribute('aria-label', s.title); s.stack.forEach((x) => { const e = document.createElement('span'); e.textContent = x; t.append(e); }); } else t.removeAttribute('aria-label');
 }
@@ -60,13 +61,12 @@ $('lang').value = lang; $('sound').checked = sound.on; $('gentle').checked = gen
 $('lang').onchange = (e) => { lang = e.target.value; store.set('lang', lang); applyLang(); };
 $('sound').onchange = (e) => { sound.setOn(e.target.checked); store.set('sound', e.target.checked ? '1' : '0'); };
 $('gentle').onchange = (e) => { gentle = e.target.checked; store.set('gentle', gentle ? '1' : '0'); };
-applyLang();
 
 // ── 画面 ──
 let screen = 'load';
 function show(name) {
   screen = name; document.body.dataset.screen = name;
-  for (const id of ['title', 'select', 'tonight', 'play', 'result']) $(id).hidden = id !== name;
+  for (const id of ['title', 'select', 'tonight', 'duel', 'play', 'result']) $(id).hidden = id !== name;
 }
 
 // ── 遊び ──
@@ -77,11 +77,12 @@ const dir = {};
 let act = 'run', actAt = 0, touchAt = 0, twinAt = 0, jaw = null, luck = 1, bow = 0;
 let scroll = 0, prevPush = 0, cueAt = 0;
 const hideLamps = () => { stage.rowG.visible = stage.lampM.visible = stage.capM.visible = false; };
+let duel = null, foe = null, foeFlame = 0, foeTwin = 0;
 let litN = 0;
 const litCount = () => litN;
 
 function startRun() {
-  sound.unlock();
+  sound.unlock(); endDuel();
   cancelPicture?.(); cancelPicture = null; blob = null;
   now = 0; runTime = -1.1; ending = 0; act = 'run'; litN = 0; twinAt = 0; jaw = null; luck = 1; bow = 0; stage.closeTarget = 0; stage.people.root.visible = false; $('cap').classList.remove('on'); $('hint').classList.remove('press'); lastBlast = -9; pointer = null; held = false; keys = 0;
   neck.reset(); stage.fire.reset(); stage.resetStreet(); scroll = 0; stage.rowG.visible = stage.lampM.visible = stage.capM.visible = true; stage.viewTarget = 1;
@@ -92,7 +93,7 @@ function startRun() {
 function toTitle() {
   saved = null; tellTonight();
   cancelPicture?.(); cancelPicture = null;
-  if (RUN.seed) useMine();
+  endDuel(); if (RUN.seed) useMine();
   litN = 0; stage.fire.reset(); stage.resetStreet(); hideLamps(); scroll = 0; neck.reset(); stage.viewTarget = 0; now = 0; pointer = null; held = false;
   show('title');
 }
@@ -103,7 +104,8 @@ function setTarget(x) {
 function release() {
   if (!held) return;
   held = false; pointer = null;
-  if (screen !== 'play' || act !== 'run' || runTime < 0) return;
+  if (act === 'duel') { if (screen !== 'play' || !duel.can(0)) return; duel.fired = true; }
+  else if (screen !== 'play' || act !== 'run' || runTime < 0) return;
   const breath = Math.min(1, .35 + .65 * (now - lastBlast) / T.breathSeconds);
   const power = neck.firePower() * (.6 + .4 * breath);
   lastBlast = now;
@@ -115,8 +117,91 @@ function blow(power, breath) {
   stage.fire.start(now, power, breath);
   sound.blast(power, Math.sin(neck.head) * .5);
 }
-const ready = () => act === 'run' || (act === 'bite' && now - actAt > 2);
+const ready = () => act === 'run' || act === 'duel' || (act === 'bite' && now - actAt > 2);
 function grab() { if (!ready()) return; held = true; if (runTime >= 0) $('hint').classList.add('off'); }
+
+// ── 競演 ──
+const lookOf = (k) => { const v = store.get('duel' + k); return v !== null && +v >= 0 && +v < KINDS.length ? Math.floor(+v) : k === 'Me' ? RUN.kind : 1; };
+const levelNow = () => Math.max(1, Math.min(5, Math.floor(+store.get('duelLevel') || 2)));
+function tellDuel() {
+  const s = LANGS[lang];
+  for (const [id, n] of [['duelMe', lookOf('Me')], ['duelFoe', lookOf('Foe')]]) {
+    [...$(id).children].forEach((b, i) => { b.setAttribute('aria-checked', i === n); b.setAttribute('aria-label', `${s.k[i]}: ${s.kd[i]}`); });
+    const b = document.createElement('b'); b.textContent = s.k[n]; $(id + 'Text').replaceChildren(b);
+  }
+  const l = levelNow(); $('level').textContent = '★'.repeat(l) + '☆'.repeat(5 - l); $('level').setAttribute('aria-label', `${l} / 5`);
+  if (duel) tellVerdict();
+}
+function tellVerdict() {
+  const r = duel.result(), s = S();
+  $('verdict').textContent = r.win > 0 ? s.win : r.win < 0 ? s.lose : s.draw;
+  document.querySelector('#duelScore .me').textContent = r.me + '%'; document.querySelector('#duelScore .foe').textContent = r.foe + '%';
+}
+function openDuel() {
+  const k = lookOf('Me'), other = k !== RUN.kind;
+  setRun(k, 0); tellChoice(); if (other) stage.setSerpent();
+  stage.setStreet(); hideLamps(); tellDuel(); show('duel');
+}
+function startDuel() {
+  startRun(); hideLamps();
+  setDuel(lookOf('Me')); act = 'duel'; runTime = 0;
+  duel = new Duel(levelNow()); foe = new Neck(tuneOf(lookOf('Foe'))); foe.kind = lookOf('Foe'); foeFlame = foeTwin = 0;
+  stage.setDuel(foe.kind); neck.reset(); stage.fire.trailMin = 1;      // 回数が少ないので、光の跡は減らさない
+  $('versus').hidden = false; $('play').classList.add('duel'); showSky(); showTurn();
+}
+function endDuel() {
+  if (!duel) return;
+  const k = pickOf('kind', KINDS.length), other = k !== RUN.kind;
+  duel = foe = null; stage.setDuel(null); stage.fire.trailMin = 0; act = 'run';
+  setRun(k, pickOf('street', STREETS.length)); tellChoice(); if (other) stage.setSerpent(); stage.setStreet(); hideLamps();
+  $('versus').hidden = true; $('play').classList.remove('duel'); $('turn').classList.remove('on');
+}
+function showSky() {
+  ['me', 'foe'].forEach((n, i) => { const v = duel.sky.percent(i); $(n + 'P').textContent = v + '%'; $(n + 'Bar').style.transform = `scaleX(${v / 100})`; });
+}
+function showTurn() {
+  const w = duel.who;
+  document.querySelector('#versus .me').classList.toggle('on', w === 0); document.querySelector('#versus .foe').classList.toggle('on', w === 1);
+}
+const foeSide = () => foe.headVel * Math.cos(foe.head) * foe.tune.fireInherit, foeForce = () => -foe.tune.curl * Math.sin(foe.head);
+function foeBlow() {
+  const p = foe.firePower(); stage.fire.start(now, p, 1, 1, foe.tune); sound.blast(p * .8, .5);
+}
+// 1/120秒ごと。相手の首と火
+const fd = {};
+function duelStep() {
+  foe.step(STEP, duel.over ? null : duel.pull());
+  if (act === 'duel' && duel.decide(foe, () => {
+    const p = foe.firePower(), m = stage.foe.mouth; foe.fireDir(fd);
+    return duel.sky.paint(1, [[m.x, m.y, fd.x * p + foeSide(), fd.y * p, 0, Math.round(foeForce() * 4) / 4]], foe.tune.fireSpread, false);
+  })) { duel.fired = true; foeBlow(); foeTwin = foe.tune.twin ? now + foe.tune.twin : 0; }
+  if (foeTwin && now >= foeTwin) { foeTwin = 0; foeBlow(); }
+  if (stage.fire.on(1)) { foe.fireDir(fd); foeFlame = stage.fire.emit(now, STEP, stage.foe.mouth, fd, foeSide(), foeForce(), 1); } else foeFlame *= Math.exp(-STEP * 7);
+}
+function duelFrame(dt) {
+  if (act === 'duel' && duel.step(dt)) {
+    showTurn();
+    if (duel.over) { act = 'duelWait'; actAt = now + 2.2; if (held) { held = false; pointer = null; } sound.stopDrum(); $('hint').classList.add('off'); }
+    else sound.play(duel.who === 0 ? 'bell' : 'don', .4);
+  }
+  // 吹き終えた火を、夜空の広さに数える
+  for (const b of stage.fire.blasts) if (!b.painted && !stage.fire.now.includes(b)) {
+    b.painted = true; const n = duel.sky.paint(b.who, b.samples, b.spread); showSky();
+    if (n > 25) sound.play('cheer', b.who ? .22 : .4, 1 + Math.random() * .1);
+  }
+  const mine = act === 'duel' && duel.can(0);
+  $('turn').classList.toggle('on', mine);
+  $('versus').children[0].lastElementChild.style.transform = `scaleX(${mine ? duel.left : 0})`;
+  $('versus').children[1].lastElementChild.style.transform = `scaleX(${duel.can(1) ? duel.left : 0})`;
+  if (act === 'duelWait' && now > actAt) {
+    act = 'duelEnd'; actAt = now + 1.8; sound.play('big', 1); sound.play('cheer', .9); sound.musicVolume(.3);
+  } else if (act === 'duelEnd' && now > actAt) {
+    // 勝つと相手が1つ強く、負けると1つ弱くなる
+    store.set('duelLevel', Math.max(1, Math.min(5, duel.level + duel.result().win)));
+    tellDuel(); finish(); return true;
+  }
+  return false;
+}
 
 // ── 最後の「かませ」 ──
 function startBite() {
@@ -206,6 +291,7 @@ function score(lit, of, l) {
 // 遊び終えた夜は、その絵をもう一度見られる
 function showSaved(t, [lit, of, l]) {
   cancelPicture?.(); cancelPicture = null;
+  $('duelScore').hidden = true; $('runScore').hidden = false;
   saved = { ...t, lit, of, luck: l }; blob = null; $('save').disabled = true;
   score(lit, of, l); tellAgain(); $('nextIn').hidden = false; clock(); show('result');
   const cv = $('picture'), src = store.get('nightPicture'), im = new Image(), me = saved;
@@ -222,6 +308,7 @@ function keepNight() {
 
 function finish() {
   saved = null; tellAgain(); $('nextIn').hidden = !RUN.seed; clock();
+  $('duelScore').hidden = !duel; $('runScore').hidden = !!duel;
   if (RUN.seed) keepNight();
   sound.play('bell', .25, .8); sound.musicVolume(.2);
   show('result');
@@ -229,7 +316,7 @@ function finish() {
   blob = null; $('save').disabled = true;
   score(litN, stage.street.lamps.length, luck);
   const cv = $('picture');
-  cancelPicture = makePicture(cv, stage.fire.blasts, stage.street.lamps, scroll, { title: s.title, rtl: s.rtl, font }, gentle, () => {
+  cancelPicture = makePicture(cv, stage.fire.blasts, duel ? [] : stage.street.lamps, scroll, { title: s.title, rtl: s.rtl, font }, gentle, () => {
     if (RUN.seed) store.set('nightPicture', cv.toDataURL('image/jpeg', .82));
     cv.toBlob((b) => { blob = b; $('save').disabled = !b; }, 'image/png');
   });
@@ -249,8 +336,8 @@ function frame(ms) {
   const dt = Math.min(raw / 1000, .05);
 
   let tgt = null;
-  if (screen === 'title' || screen === 'select' || screen === 'tonight') { demo += dt; tgt = Math.sin(demo * Math.PI / beatSeconds() * .5) * .75; }
-  else if (held && act === 'run') tgt = target;
+  if (screen === 'title' || screen === 'select' || screen === 'tonight' || screen === 'duel') { demo += dt; tgt = Math.sin(demo * Math.PI / beatSeconds() * .5) * .75; }
+  else if (held && (act === 'run' || act === 'duel')) tgt = target;
   const slope = screen === 'play' ? slopeAt(runTime) : 0, wind = windAt(Math.max(0, runTime));
   T.reach = RUN.reach * (1 - 3 * slope);        // 上りは首が重く、下りは軽い
 
@@ -258,6 +345,7 @@ function frame(ms) {
   while (acc >= STEP) {
     acc -= STEP; now += STEP;
     neck.step(STEP, tgt);
+    if (duel) duelStep();
     if (twinAt && now >= twinAt) { twinAt = 0; blow(neck.firePower(), 1); }
     if (stage.fire.burning) {
       neck.fireDir(dir);
@@ -265,8 +353,10 @@ function frame(ms) {
     } else flame *= Math.exp(-STEP * 7);
   }
 
+  if (screen === 'play' && duel) { if (duelFrame(dt)) return; }
   if (screen === 'play') {
-    if (act === 'run') {
+    if (duel) { /* 上で済み */ }
+    else if (act === 'run') {
       runTime += dt;
       $('timeBar').style.transform = `scaleX(${Math.max(0, 1 - Math.max(0, runTime) / T.playSeconds)})`;
       const sc = sections(); sound.part = runTime < sc.mid ? 0 : runTime < sc.plaza ? 1 : 2;
@@ -275,14 +365,14 @@ function frame(ms) {
     } else if (act === 'wait') { if (now > actAt) startBite(); }
     else if (act === 'bite') bite(dt);
     else { bow *= Math.exp(-dt * 3); if (now > ending) { finish(); return; } }
-    litBy(stage.street.lamps, stage.fire.blasts, now, scroll, stage.camera.position, (l, b) => {
+    if (!duel) litBy(stage.street.lamps, stage.fire.blasts, now, scroll, stage.camera.position, (l, b) => {
       litN++;
       sound.lamp(b.hits, l.x * .1);
       stage.fire.burst(now, { x: l.x, y: l.y + slope * (l.z - scroll), z: l.z - scroll });
     }, slope);
     // 勢いがいちばん乗った瞬間に、拍子木が鳴る。見なくても離す時が分かる
     const push = Math.max(0, neck.headVel * Math.sin(neck.head));
-    if (held && push < prevPush && prevPush > 1.3 && now > cueAt) { cueAt = now + .4; sound.play('ka', Math.min(.75, prevPush * .22), .72); }
+    if (held && (!duel || duel.can(0)) && push < prevPush && prevPush > 1.3 && now > cueAt) { cueAt = now + .4; sound.play('ka', Math.min(.75, prevPush * .22), .72); }
     prevPush = push;
     // 大きく振って折り返すとき、木がきしむ
     if (Math.sign(neck.vel) !== Math.sign(prevVel) && Math.abs(neck.angle) > .6 && now > creakAt) {
@@ -291,18 +381,23 @@ function frame(ms) {
     prevVel = neck.vel;
   }
 
-  const sp = stage.serpent, k = gentle ? .4 : 1;
+  const sp = stage.serpent, k = gentle ? .4 : 1; let flameAt = sp.mouth, lit = flame;
   sp.pose(neck.angle, neck.head, neck.headVel, neck.accel, held, dt, flame, Math.min(1, neck.lunge / 3), bow, jaw ? jaw.close : 0);
   if (jaw && stage.people.root.visible) stage.people.update(sp.lips, now - actAt, jaw.touched, act === 'end' ? 9 : now - touchAt);
+  if (duel) {
+    stage.showSkyMap(duel.sky.cells, dt);
+    stage.foe.pose(foe.angle, foe.head, foe.headVel, foe.accel, !duel.over, dt, foeFlame, Math.min(1, foe.lunge / 3)); stage.foe.glow(foeFlame, gentle);
+    if (foeFlame > flame) { flameAt = stage.foe.mouth; lit = foeFlame; }
+  }
   stage.fire.scroll = scroll; stage.moveStreet(scroll, now, ending ? 1 : 0, slope, wind);
   sp.glow(flame, gentle);
-  stage.glow.value = flame * (gentle ? .25 : 1) + .3 * litCount() / stage.street.lamps.length;
-  stage.fireLight.intensity = flame * 170 * k;
-  stage.fireLight.position.copy(sp.mouth); stage.fireLight.position.y += 1.6; stage.fireLight.position.z += 1;
+  stage.glow.value = lit * (gentle ? .25 : 1) + .3 * litCount() / stage.street.lamps.length;
+  stage.fireLight.intensity = lit * 170 * k; stage.fireLight.color.setHex(flameAt === sp.mouth ? 0xff8a3a : 0x4a9cff);
+  stage.fireLight.position.copy(flameAt); stage.fireLight.position.y += 1.6; stage.fireLight.position.z += 1;
   const u = stage.fire.u;
   stage.streetU.uFire.value.copy(sp.mouth); u.uSlope.value = slope;
-  u.uTime.value = now; u.uScroll.value = scroll; u.uGain.value = gentle ? .5 : 1; u.uLit.value = flame * k;
-  stage.place(dt, sp.mouth.x, flame);
+  u.uTime.value = now; u.uScroll.value = scroll; u.uGain.value = gentle ? .5 : 1; u.uLit.value = lit * k;
+  stage.place(dt, sp.mouth.x, lit);
   stage.render();
 }
 
@@ -310,7 +405,8 @@ function frame(ms) {
 const toast = (m) => { const t = $('toast'); t.textContent = m; t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 1800); };
 $('share').onclick = async () => {
   const w0 = saved || { ...RUN, luck, day: RUN.seed }, night = w0.day ? `${S().tonight}（${dayLabel(w0.day, lang)}）\n` : '';
-  const text = `${night}${S().shareText}\n🏮 ${$('count').textContent}　😭 ${w0.luck} / 5\n${S().k[w0.kind]} × ${S().r[w0.street]}\n${S().title} #techgym\n${GAME_URL}`;
+  const r = duel && duel.result();
+  const text = r ? `${S().duel}：${$('verdict').textContent}\n${S().k[RUN.kind]} ${r.me}% – ${r.foe}% ${S().k[foe.kind]}\n${S().title} #techgym\n${GAME_URL}` : `${night}${S().shareText}\n🏮 ${$('count').textContent}　😭 ${w0.luck} / 5\n${S().k[w0.kind]} × ${S().r[w0.street]}\n${S().title} #techgym\n${GAME_URL}`;
   const file = blob && new File([blob], 'daija.png', { type: 'image/png' });
   if (navigator.share && isTouch) {
     // 画像と一緒だと URL を落とすアプリがあるので、URL は文の中に入れる
@@ -330,7 +426,12 @@ $('start').onclick = (e) => { e.currentTarget.blur(); sound.unlock(); show('sele
 $('kinds').onclick = (e) => { const b = e.target.closest('button'); if (b) choose(+b.dataset.i, RUN.street); };
 $('roads').onclick = (e) => { const b = e.target.closest('button'); if (b) choose(RUN.kind, +b.dataset.i); };
 $('go').onclick = (e) => { e.currentTarget.blur(); startRun(); };
-$('again').onclick = (e) => { e.currentTarget.blur(); if (RUN.seed || saved) { toTitle(); show('select'); } else startRun(); };
+$('again').onclick = (e) => { e.currentTarget.blur(); if (duel) startDuel(); else if (RUN.seed || saved) { toTitle(); show('select'); } else startRun(); };
+$('duelBtn').onclick = (e) => { e.currentTarget.blur(); sound.unlock(); openDuel(); };
+$('duelMe').onclick = (e) => { const b = e.target.closest('button'); if (b) { store.set('duelMe', b.dataset.i); openDuel(); sound.play('ka', .4, 1.2); } };
+$('duelFoe').onclick = (e) => { const b = e.target.closest('button'); if (b) { store.set('duelFoe', b.dataset.i); tellDuel(); sound.play('ka', .4, .9); } };
+$('duelGo').onclick = (e) => { e.currentTarget.blur(); startDuel(); };
+$('duelBack').onclick = () => { useMine(); toTitle(); };
 $('tonightBtn').onclick = (e) => { e.currentTarget.blur(); sound.unlock(); openTonight(); };
 $('tonightGo').onclick = (e) => { e.currentTarget.blur(); if (dayNumber() !== RUN.seed) { useMine(); openTonight(); } else startRun(); };
 $('tonightBack').onclick = toTitle;
@@ -374,7 +475,8 @@ async function boot() {
   const rest = 1800 - (performance.now() - t0);            // 注意書きを読める時間を取る
   if (rest > 0) await new Promise((r) => setTimeout(r, rest));
   show('title'); $('load').classList.add('out'); setTimeout(() => { $('load').hidden = true; }, 520);
-  if (new URLSearchParams(location.search).has('debug')) window.__daija = { neck, stage, state: () => ({ screen, act, close: jaw?.close, jv: jaw?.vel, luck, hold: act === 'bite' ? now - actAt : 0, scroll, lit: litCount(), of: stage.street.lamps.length, now, runTime, blasts: stage.fire.blasts.length, dpr: stage.dpr, level: stage.level }) };
+  if (new URLSearchParams(location.search).has('debug')) window.__daija = { neck, stage, duel: () => duel, state: () => ({ who: duel?.who, can: duel?.can(0), sky: duel && [duel.sky.percent(0), duel.sky.percent(1)], lv: duel?.level, screen, act, close: jaw?.close, jv: jaw?.vel, luck, hold: act === 'bite' ? now - actAt : 0, scroll, lit: litCount(), of: stage.street.lamps.length, now, runTime, blasts: stage.fire.blasts.length, dpr: stage.dpr, level: stage.level }) };
   last = performance.now(); requestAnimationFrame(frame);
 }
+applyLang();          // 上の定義がすべて済んでから
 boot();

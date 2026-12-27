@@ -6,5 +6,5 @@
     <string name="package_name">jp.techgym.daija</string>
     <string name="custom_url_scheme">jp.techgym.daija</string>
     <!-- AdMob のアプリ ID。今は Google のテスト用。本番の ID が決まったら差し替える -->
-    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
+    <string name="admob_app_id">ca-app-pub-6411535997477460~4189272691</string>
 </resources>

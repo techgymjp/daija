@@ -10,7 +10,7 @@ const UNITS = {
     banner: 'ca-app-pub-3940256099942544/9214589741',
   },
   // 本番。AdMob で広告ユニットを作ったら入れる。空の種類は出さない
-  production: { interstitial: '', rewarded: '', banner: '' },
+  production: { interstitial: '', rewarded: '', banner: 'ca-app-pub-6411535997477460/8752380417' },
 };
 const RETRY = 20000;
 const AdMob = plugin('AdMob'), testing = AD_MODE !== 'production', ids = UNITS[testing ? 'test' : 'production'];

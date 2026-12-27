@@ -4,6 +4,7 @@ import { Neck, Jaw, beatSeconds } from './physics.js';
 import { travelled, litBy, sections, slopeAt, windAt } from './street.js';
 import { Sound } from './audio.js';
 import { makePicture } from './picture.js';
+import { Shelf, Eave, icon, TOTAL, PARTS } from './eave.js';
 import { Duel } from './duel.js';
 import { tonight, dayNumber, dayLabel, untilNext } from './daily.js';
 
@@ -52,7 +53,7 @@ function applyLang() {
   $('k1').textContent = isTouch ? s.t1 : s.p1;
   $('k3').textContent = isTouch ? s.t3 : s.p3;
   $('picture').setAttribute('aria-label', s.result);
-  tellChoice(); tellTonight(); tellAgain(); tellDuel();
+  tellChoice(); tellTonight(); tellAgain(); tellDuel(); tellEave();
   const t = $('titleText'); t.className = s.stack ? 'stack' : ''; t.textContent = s.stack ? '' : s.title;
   if (s.stack) { t.setAttribute('aria-label', s.title); s.stack.forEach((x) => { const e = document.createElement('span'); e.textContent = x; t.append(e); }); } else t.removeAttribute('aria-label');
 }
@@ -66,7 +67,7 @@ $('gentle').onchange = (e) => { gentle = e.target.checked; store.set('gentle', g
 let screen = 'load';
 function show(name) {
   screen = name; document.body.dataset.screen = name;
-  for (const id of ['title', 'select', 'tonight', 'duel', 'play', 'result']) $(id).hidden = id !== name;
+  for (const id of ['title', 'select', 'tonight', 'duel', 'eave', 'play', 'result']) $(id).hidden = id !== name;
 }
 
 // ── 遊び ──
@@ -119,6 +120,56 @@ function blow(power, breath) {
 }
 const ready = () => act === 'run' || act === 'duel' || (act === 'bite' && now - actAt > 2);
 function grab() { if (!ready()) return; held = true; if (runTime >= 0) $('hint').classList.add('off'); }
+
+// ── 軒先 ──
+const shelf = new Shelf(store), eave = new Eave(shelf);
+let given = null, eaveL = null, eaveT = 0, drag = null, down = null;
+const partName = (id) => `${S().k[Math.floor(id / PARTS)]} · ${S().parts[id % PARTS]}`;
+for (let i = 0; i < TOTAL; i++) { const b = document.createElement('button'); b.append(icon(i, 56)); b.onclick = () => useItem(i); $('tray').append(b); }
+function tellEave() {
+  $('owned').textContent = `${shelf.own.length} / ${TOTAL}`;
+  [...$('tray').children].forEach((b, i) => {
+    const has = shelf.own.includes(i); b.disabled = !has; b.setAttribute('aria-pressed', shelf.slots.includes(i));
+    b.setAttribute('aria-label', has ? partName(i) : '?');
+  });
+  if (given !== null) $('giftName').textContent = partName(given);
+}
+// 遊び終えるごとに、その大蛇の部位を1つもらう
+function gift(kind) {
+  given = shelf.give(kind); $('gift').hidden = given === null;
+  if (given !== null) $('giftIcon').replaceChildren(icon(given, 46));
+  tellEave();
+}
+function useItem(id) {
+  const r = shelf.toggle(id);
+  if (r >= 0) { eave.nudge(r); sound.play('lit', .5); } else sound.play('ka', .3, .8);
+  tellEave();
+}
+function openEave() { drag = down = null; if (given !== null) { const i = shelf.slots.indexOf(given); if (i >= 0) eave.nudge(i, 3.5); } tellEave(); show('eave'); }
+function eaveFrame(ms) {
+  const dt = Math.min(ms / 1000, .05), cv = $('house'), r = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight;
+  eaveT += dt; for (let s = dt; s > 0; s -= STEP) eave.step(Math.min(s, STEP));
+  if (cv.width !== Math.round(w * r) || cv.height !== Math.round(h * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); }
+  const q = document.querySelector('#eave .panel').getBoundingClientRect(), g = cv.getContext('2d');
+  const box = q.width < w * .6 ? (q.left < w - q.right ? [q.right, 0, w - q.right, h] : [0, 0, q.left, h]) : [0, 0, w, q.top];
+  g.setTransform(r, 0, 0, r, 0, 0); eaveL = eave.draw(g, [w, h], box, eaveT, gentle, drag);
+}
+// 吊るした飾りは、触れると揺れ、引いて別の釘へ移せる
+$('house').addEventListener('pointerdown', (e) => {
+  if (down || !eaveL) return; const i = eave.hit(eaveL, e.clientX, e.clientY);
+  if (i >= 0 && shelf.slots[i] !== null) { down = { id: e.pointerId, i, x: e.clientX, y: e.clientY }; $('house').setPointerCapture(e.pointerId); }
+});
+$('house').addEventListener('pointermove', (e) => {
+  if (!down || e.pointerId !== down.id) return;
+  if (drag || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) drag = { from: down.i, x: e.clientX, y: e.clientY };
+});
+const drop = (e) => {
+  if (!down || e.pointerId !== down.id) return;
+  if (!drag) { eave.nudge(down.i, e.clientX < eaveL.hook(down.i).x ? 3 : -3); sound.play('bell', .25, 1.1 + Math.random() * .2); }
+  else if (e.type === 'pointerup') { const j = eave.hit(eaveL, e.clientX, e.clientY); if (j >= 0 && j !== down.i) { shelf.move(down.i, j); eave.nudge(j); sound.play('ka', .3); } }
+  down = drag = null;
+};
+$('house').addEventListener('pointerup', drop); $('house').addEventListener('pointercancel', drop);
 
 // ── 競演 ──
 const lookOf = (k) => { const v = store.get('duel' + k); return v !== null && +v >= 0 && +v < KINDS.length ? Math.floor(+v) : k === 'Me' ? RUN.kind : 1; };
@@ -291,7 +342,7 @@ function score(lit, of, l) {
 // 遊び終えた夜は、その絵をもう一度見られる
 function showSaved(t, [lit, of, l]) {
   cancelPicture?.(); cancelPicture = null;
-  $('duelScore').hidden = true; $('runScore').hidden = false;
+  $('duelScore').hidden = true; $('runScore').hidden = false; $('gift').hidden = true;
   saved = { ...t, lit, of, luck: l }; blob = null; $('save').disabled = true;
   score(lit, of, l); tellAgain(); $('nextIn').hidden = false; clock(); show('result');
   const cv = $('picture'), src = store.get('nightPicture'), im = new Image(), me = saved;
@@ -308,6 +359,7 @@ function keepNight() {
 
 function finish() {
   saved = null; tellAgain(); $('nextIn').hidden = !RUN.seed; clock();
+  gift(RUN.kind);
   $('duelScore').hidden = !duel; $('runScore').hidden = !!duel;
   if (RUN.seed) keepNight();
   sound.play('bell', .25, .8); sound.musicVolume(.2);
@@ -329,6 +381,7 @@ function frame(ms) {
   const raw = ms - last; last = ms;
   if (document.hidden) return;
   sound.tick(screen === 'result' ? 0 : Math.abs(neck.headVel) * (screen === 'play' ? 1 : 0));
+  if (screen === 'eave') { eaveFrame(raw); return; }
   if (screen === 'result' || screen === 'load') return;      // 絵を見ている間は3Dを止めて電池を守る
   if (stage.half && !skip && raw < 24) { skip = true; last -= raw; return; }
   skip = false;
@@ -407,7 +460,10 @@ $('share').onclick = async () => {
   const w0 = saved || { ...RUN, luck, day: RUN.seed }, night = w0.day ? `${S().tonight}（${dayLabel(w0.day, lang)}）\n` : '';
   const r = duel && duel.result();
   const text = r ? `${S().duel}：${$('verdict').textContent}\n${S().k[RUN.kind]} ${r.me}% – ${r.foe}% ${S().k[foe.kind]}\n${S().title} #techgym\n${GAME_URL}` : `${night}${S().shareText}\n🏮 ${$('count').textContent}　😭 ${w0.luck} / 5\n${S().k[w0.kind]} × ${S().r[w0.street]}\n${S().title} #techgym\n${GAME_URL}`;
-  const file = blob && new File([blob], 'daija.png', { type: 'image/png' });
+  send(text, blob);
+};
+async function send(text, img) {
+  const file = img && new File([img], img.type === 'image/jpeg' ? 'daija.jpg' : 'daija.png', { type: img.type });
   if (navigator.share && isTouch) {
     // 画像と一緒だと URL を落とすアプリがあるので、URL は文の中に入れる
     const withFile = file && navigator.canShare?.({ files: [file] });
@@ -416,7 +472,7 @@ $('share').onclick = async () => {
   }
   const w = open('https://x.com/intent/tweet?text=' + encodeURIComponent(text), '_blank', 'noopener');
   if (!w) navigator.clipboard?.writeText(text).then(() => toast(S().copied)).catch(() => {});
-};
+}
 $('save').onclick = () => {
   if (!blob) return;
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'daija.png'; a.click();
@@ -427,6 +483,15 @@ $('kinds').onclick = (e) => { const b = e.target.closest('button'); if (b) choos
 $('roads').onclick = (e) => { const b = e.target.closest('button'); if (b) choose(RUN.kind, +b.dataset.i); };
 $('go').onclick = (e) => { e.currentTarget.blur(); startRun(); };
 $('again').onclick = (e) => { e.currentTarget.blur(); if (duel) startDuel(); else if (RUN.seed || saved) { toTitle(); show('select'); } else startRun(); };
+$('eaveBtn').onclick = (e) => { e.currentTarget.blur(); sound.unlock(); given = null; openEave(); };
+$('gift').onclick = (e) => { e.currentTarget.blur(); const g = given; toTitle(); given = g; openEave(); };
+$('eaveBack').onclick = toTitle;
+// 押した直後でないと共有できない端末があるため、待たずに絵を作る
+$('eaveShare').onclick = () => {
+  const s = S(), cv = eave.picture(s.title, getComputedStyle($('titleText')).fontFamily, s.rtl), b = atob(cv.toDataURL('image/jpeg', .9).split(',')[1]);
+  const img = new Blob([Uint8Array.from(b, (c) => c.charCodeAt(0))], { type: 'image/jpeg' });
+  send(`${s.eave} ${shelf.own.length} / ${TOTAL}\n${s.title} #techgym\n${GAME_URL}`, img);
+};
 $('duelBtn').onclick = (e) => { e.currentTarget.blur(); sound.unlock(); openDuel(); };
 $('duelMe').onclick = (e) => { const b = e.target.closest('button'); if (b) { store.set('duelMe', b.dataset.i); openDuel(); sound.play('ka', .4, 1.2); } };
 $('duelFoe').onclick = (e) => { const b = e.target.closest('button'); if (b) { store.set('duelFoe', b.dataset.i); tellDuel(); sound.play('ka', .4, .9); } };

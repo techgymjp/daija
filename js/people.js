@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { isTouch } from './config.js';
 import { Paint, loft, horn, canvasTexture, aged } from './build.js';
+import { babyHead, SKIN as BABY } from './baby.js';
 
 // 最後の「かませ」に出る人たち。赤ちゃんは、ずっと親が抱いている。けがや血は決して描かない。
 // 体は実際の人の比率で作り、大きさだけを S 倍にして見やすくする。
@@ -104,7 +105,7 @@ function face(g, who, mood, k) {
 
 const cloth = (o = {}) => aged(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, side: THREE.DoubleSide, ...o }), { scale: 2.6, amt: .3, bump: .0016 });
 const skinM = (map = null) => new THREE.MeshStandardMaterial({ map, roughness: .52, emissive: 0x5a1c10, emissiveIntensity: .1 });
-const HAIR = 0x17100e, SKIN = { mother: 0xe2b190, man: 0xc58d66, baby: 0xebbd9c };
+const HAIR = 0x17100e, SKIN = { mother: 0xe2b190, man: 0xc58d66, baby: BABY };
 const shapes = {};
 
 function headOf(r, who, mood) {
@@ -179,16 +180,13 @@ export class People {
   constructor(scene) {
     const G = this.root = new THREE.Group(); G.visible = false; scene.add(G);
     // 赤ちゃん。原点は頭の中心
-    const B = this.baby = new THREE.Group(), p = new Paint(), k = new Paint(), h = new Paint(), blue = 0x2c5aa6; G.add(B);
+    const B = this.baby = new THREE.Group(), p = new Paint(), k = new Paint(), blue = 0x2c5aa6; G.add(B);
     p.add(upright([[-.72, .15, .12, .12], [-.62, .17, .15, .14], [-.45, .155, .14, .12], [-.3, .15, .11, .11], [-.21, .1, .07, .08], [-.17, .05, .04, .05]]), blue);
     p.add(upright([[-.5, .162, .15, .128], [-.46, .16, .148, .126]]), 0xf0e6cc);
-    for (const s of [-1, 1]) { tube(p, [[s * .055, -.18, .03], [s * .06, -.3, .115], [-s * .02, -.46, .15]], .02, .02, 0xd8402a, 8, 6); tube(k, [[s * .08, -.66, .02], [s * .13, -.76, .1], [s * .12, -.9, .08]], .062, .042, SKIN.baby, 10, 10); k.add(ball, SKIN.baby, { p: [s * .125, -.945, .115], s: [.036, .032, .062] }); k.add(ball, SKIN.baby, { p: [s * .205, -.035, -.01], s: [.022, .046, .034], r: [0, -s * .4, 0] }); for (let i = 0; i < 5; i++) k.add(ball, SKIN.baby, { p: [s * (.1 + i * .0125), -.945, .172 - Math.abs(i - 1) * .004], s: .0085 }); }
-    h.add(new THREE.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI * .5), 0x2a1a14, { p: [0, .035, -.022], s: [.203, .185, .2], r: [-.42, 0, 0] });
-    for (let i = 0; i < 9; i++) tube(h, [[(i - 4) * .012, .2, -.02], [(i - 4) * .02, .235, .01], [(i - 4) * .026, .25 - (i % 3) * .012, .045]], .008, .002, 0x2a1a14, 5, 4);
-    p.add(new THREE.TorusGeometry(.2, .019, 8, 34), 0xf4efe2, { p: [0, .088, .002], r: [Math.PI / 2 - .13, 0, 0], s: [1, 1, 1.5] }); for (const s of [-1, 1]) tube(p, [[.09, .125, .175], [.09 + s * .035, .16, .185], [.09 + s * .05, .135, .18]], .015, .01, 0xf4efe2, 5, 6);
-    B.add(p.mesh(cloth()), k.mesh(skinM()), h.mesh(aged(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5 }), { scale: 4, amt: .5, bump: .008, wood: .7 })));
+    for (const s of [-1, 1]) { tube(p, [[s * .055, -.18, .03], [s * .06, -.3, .115], [-s * .02, -.46, .15]], .02, .02, 0xd8402a, 8, 6); tube(k, [[s * .08, -.66, .02], [s * .13, -.76, .1], [s * .12, -.9, .08]], .062, .042, SKIN.baby, 10, 10); k.add(ball, SKIN.baby, { p: [s * .125, -.945, .115], s: [.036, .032, .062] }); for (let i = 0; i < 5; i++) k.add(ball, SKIN.baby, { p: [s * (.1 + i * .0125), -.945, .172 - Math.abs(i - 1) * .004], s: .0085 }); }
+    B.add(p.mesh(cloth()), k.mesh(skinM()));
     B.children[1].material.vertexColors = true;
-    this.face = headOf(.2, 'baby', 'wonder'); B.add(this.face);
+    this.face = babyHead(.2); B.add(this.face);
     this.arms = [-1, 1].map((s) => {
       const a = new THREE.Group(), q = new Paint(), w = new Paint(); a.position.set(s * .12, -.27, .03);
       tube(q, [[0, 0, 0], [s * .08, -.01, .03], [s * .15, 0, .05]], .058, .062, blue, 8, 10); tube(w, [[s * .13, 0, .045], [s * .2, .015, .06], [s * .245, .035, .075]], .036, .026, SKIN.baby, 6, 9); hand(w, [s * .24, .035, .073], [s * .8, .5, .2], [0, 0, 1], SKIN.baby, .62);

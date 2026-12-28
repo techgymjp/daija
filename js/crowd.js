@@ -231,7 +231,7 @@ export class Crowd {
   }
 }
 
-// 山車を綱で曳く人たち。2列で、拍子に合わせて歩く。かませと競演のときは道をあける
+// 山車を綱で曳く人たち。2列で、太鼓1打に3歩、小走りで進む（足の運びは cartSpeed に合わせてある）。かませと競演のときは道をあける
 export class Pullers {
   constructor(u) {
     this.group = new THREE.Group(); this.show = true; this.part = 0; this.walk = 0; this.step = 0;
@@ -260,7 +260,7 @@ export class Pullers {
   }
   update(dt, now, moving, away) {
     this.group.visible = this.show; if (!this.show) return;
-    this.walk += ((moving ? 1 : 0) - this.walk) * (1 - Math.exp(-dt * 4)); this.step += dt * Math.PI / beatSeconds() * 2 * Math.max(.25, this.walk);
+    this.walk += ((moving ? 1 : 0) - this.walk) * (1 - Math.exp(-dt * 4)); this.step += dt * Math.PI / beatSeconds() * 3 * Math.max(.25, this.walk);
     this.u.uWalk.value = this.walk; this.u.uBeat.value = this.step;
     const p = this.part; this.part += Math.sign(away - this.part) * Math.min(Math.abs(away - this.part), dt / 1.1);
     if (p !== this.part) this.place(); for (const r of this.ropes) r.visible = this.part < .05;

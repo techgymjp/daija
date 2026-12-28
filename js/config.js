@@ -5,16 +5,16 @@ export const GAME_URL = 'https://techgymjp.github.io/daija/';
 
 export const TUNE = {
   // ── 時間と太鼓 ──
-  playSeconds: 75,      // 1回の長さ（秒）
+  playSeconds: 60,      // 1回の長さ（秒）
   partLow: 0.4,         // そのうち、低く近い提灯の割合
   partHigh: 0.4,        // 高い提灯、遠い提灯の割合。残りは広場
   drumBpm: 76,          // 太鼓の速さ。1打ごとに左右の折り返しが来る
 
   // ── 通りと提灯 ──
-  cartSpeed: 1.6,       // 山車の進む速さ
+  cartSpeed: 2.6,       // 山車の進む速さ
   lampReach: 0.42,      // 提灯に火が届いたとみなす広さ
-  lampAhead: 3.6,       // 山車のどれだけ手前から、火が届くか
-  lampBehind: 2.6,      // 通り過ぎたあと、どこまで届くか
+  lampAhead: 5.6,       // 山車のどれだけ手前から、火が届くか
+  lampBehind: 4.1,      // 通り過ぎたあと、どこまで届くか
 
   // ── 首の重さと遅れ ──
   neckTempo: 1.0,       // 首が自然に揺れる速さ。1で太鼓とぴったり。小さいほど重く、ゆっくり
